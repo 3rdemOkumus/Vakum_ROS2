@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>vacuum_description</name>
-  <version>0.10.0</version>
+  <version>0.10.1</version>
   <description>Educational vacuum robot kinematic description and TF2 laboratory</description>
   <maintainer email="234415686+3rdemOkumus@users.noreply.github.com">Vakum ROS2 maintainers</maintainer>
   <license>Apache-2.0</license>
@@ -10,6 +10,8 @@
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>rcl_interfaces</exec_depend>
   <exec_depend>launch</exec_depend>

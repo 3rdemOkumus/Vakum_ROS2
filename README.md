@@ -2,7 +2,7 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
-## V0.10 — ROS 2 uygulamalı eğitim altyapısı
+## V0.10.1 — ROS 2 uygulamalı eğitim altyapısı
 
 CachyOS / Fish, ROS 2 Lyrical (RoboStack/Pixi). İlk deneyler: Node, Python Publisher, C++ Subscriber ve kısayollar. Bu sürüm sanal basınç verisi kullanır; gerçek donanımı sürmez.
 
@@ -109,11 +109,11 @@ Terminal 1: rlaunch. Dört Node tek komutla başlar. Terminal 2: rparam get /pre
 
 ## Yan ders 10 — URDF, Xacro ve TF2
 
-Güncelleme: rpull, source ~/Vakum_ROS2/kisayollar/setup_fish.fish, rmodel deps, rbuild. Yeni vacuum_description paketi xacro, robot_state_publisher, tf2_ros ve sensor_msgs gerektirir.
+Güncelleme: rpull, source ~/Vakum_ROS2/kisayollar/setup_fish.fish, rmodel deps, eksik varsa rmodel install, rbuild. Yeni vacuum_description paketi xacro, robot_state_publisher, tf2_ros ve sensor_msgs gerektirir.
 
 Terminal 1: rmodel launch. Terminal 2: rmodel tf base_link camera_link. Terminal 3: rparam set /camera_joint_state camera_angle_deg 30.0. rmodel xml, rmodel joints, rmodel static ile verileri incele. İsteğe bağlı rmodel rviz (RViz2 kuruluysa).
 
-Model kutu geometrileri ve sanal kamera ekleminden oluşur; fizik simülasyonu veya gerçek CAD değildir.
+V0.10.1: dört döner tekerlek, kamera ve ideal diferansiyel sürüş. rmodel drive 0.1 0.0 ileri, rmodel drive 0.0 0.8 yerinde dönüş; Ctrl+C ile komut yayınını kes. 0.5 s zaman aşımı. rmodel rviz içinde Fixed Frame odom seç. /model/cmd_vel ve /model/odom eğitim amaçlıdır. Fizik simülasyonu veya gerçek CAD değildir.
 
 [Ders 10 notları](ders_notlari/10_urdf_xacro_tf2.md)
 
