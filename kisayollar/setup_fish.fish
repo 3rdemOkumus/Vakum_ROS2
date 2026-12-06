@@ -21,4 +21,5 @@ alias --save rqos (string escape -- "$root/kisayollar/qos_tools.sh")
 alias --save rlaunch (string escape -- "$root/kisayollar/launch.sh")
 alias --save rparam (string escape -- "$root/kisayollar/param.sh")
 alias --save rmodel (string escape -- "$root/kisayollar/model_tools.sh")
-echo "ROS 2 kisayollari: rnode rbuild rpub rsub rstatus rpull rpressure rdiff rdualstatus rdiff_echo rmsg rmsgtool rservice rfan rservicetool raction rqos rlaunch rparam rmodel"
+alias --save rgz (string escape -- "$root/kisayollar/gazebo_tools.sh")
+echo "ROS 2 kisayollari: rnode rbuild rpub rsub rstatus rpull rpressure rdiff rdualstatus rdiff_echo rmsg rmsgtool rservice rfan rservicetool raction rqos rlaunch rparam rmodel rgz"

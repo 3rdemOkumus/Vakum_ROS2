@@ -1,0 +1,106 @@
+<?xml version="1.0"?>
+<sdf version="1.10">
+  <world name="vacuum_lab">
+    <gravity>0 0 -9.81</gravity>
+    <physics name="step" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <scene><ambient>0.55 0.55 0.55 1</ambient><background>0.78 0.82 0.87 1</background></scene>
+    <light name="sun" type="directional"><pose>0 0 5 0 0 0</pose><direction>-0.4 0.2 -1</direction><diffuse>0.9 0.9 0.9 1</diffuse><specular>0.2 0.2 0.2 1</specular><cast_shadows>true</cast_shadows></light>
+    <model name="ground">
+      <static>true</static>
+      <link name="ground_link">
+        <collision name="ground_collision"><geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry><surface><friction><ode><mu>1</mu><mu2>1</mu2></ode></friction></surface></collision>
+        <visual name="ground_visual"><geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry><material><ambient>0.58 0.60 0.62 1</ambient><diffuse>0.65 0.67 0.69 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="vacuum_robot" canonical_link="base_link">
+      <pose>0 0 0.10 0 0 0</pose>
+      <link name="base_link">
+        <inertial><mass>3.9</mass><inertia><ixx>0.02665</ixx><iyy>0.08905</iyy><izz>0.11336</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <visual name="chassis"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.52 0.28 0.06</size></box></geometry><material><ambient>0.16 0.35 0.65 1</ambient><diffuse>0.16 0.35 0.65 1</diffuse></material></visual>
+        <collision name="chassis_collision"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.52 0.28 0.06</size></box></geometry></collision>
+        <visual name="vacuum_1"><pose>0.12 0 -0.045 0 0 0</pose><geometry><box><size>0.20 0.20 0.025</size></box></geometry><material><ambient>0.16 0.65 0.34 1</ambient><diffuse>0.16 0.65 0.34 1</diffuse></material></visual>
+        <collision name="vacuum_1_collision"><pose>0.12 0 -0.045 0 0 0</pose><geometry><box><size>0.20 0.20 0.025</size></box></geometry></collision>
+        <visual name="vacuum_2"><pose>-0.12 0 -0.045 0 0 0</pose><geometry><box><size>0.20 0.20 0.025</size></box></geometry><material><ambient>0.16 0.65 0.34 1</ambient><diffuse>0.16 0.65 0.34 1</diffuse></material></visual>
+        <collision name="vacuum_2_collision"><pose>-0.12 0 -0.045 0 0 0</pose><geometry><box><size>0.20 0.20 0.025</size></box></geometry></collision>
+        <visual name="left_belt_top"><pose>0 0.18 0.015 0 0 0</pose><geometry><box><size>0.40 0.045 0.010</size></box></geometry><material><ambient>0.08 0.08 0.09 1</ambient><diffuse>0.08 0.08 0.09 1</diffuse></material></visual>
+        <visual name="left_belt_bottom"><pose>0 0.18 -0.095 0 0 0</pose><geometry><box><size>0.40 0.045 0.010</size></box></geometry><material><ambient>0.08 0.08 0.09 1</ambient><diffuse>0.08 0.08 0.09 1</diffuse></material></visual>
+        <visual name="right_belt_top"><pose>0 -0.18 0.015 0 0 0</pose><geometry><box><size>0.40 0.045 0.010</size></box></geometry><material><ambient>0.08 0.08 0.09 1</ambient><diffuse>0.08 0.08 0.09 1</diffuse></material></visual>
+        <visual name="right_belt_bottom"><pose>0 -0.18 -0.095 0 0 0</pose><geometry><box><size>0.40 0.045 0.010</size></box></geometry><material><ambient>0.08 0.08 0.09 1</ambient><diffuse>0.08 0.08 0.09 1</diffuse></material></visual>
+      </link>
+      <link name="left_front_wheel">
+        <pose>0.2 0.18 -0.04 0 0 0</pose>
+        <inertial><mass>0.25</mass><inertia><ixx>0.0001984375</ixx><iyy>0.0003125</iyy><izz>0.0001984375</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <collision name="tire"><pose>0 0 0 1.57079632679 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry><surface><friction><ode><mu>1.0</mu><mu2>0.25</mu2></ode></friction></surface></collision>
+        <visual name="wheel"><pose>0 0 0 1.57079632679 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry><material><ambient>0.22 0.24 0.28 1</ambient><diffuse>0.35 0.37 0.42 1</diffuse></material></visual>
+        <visual name="rotation_marker"><pose>0.025 0.024 0 0 0 0</pose><geometry><box><size>0.04 0.005 0.009</size></box></geometry><material><ambient>1 0.55 0.05 1</ambient><diffuse>1 0.55 0.05 1</diffuse></material></visual>
+      </link>
+      <joint name="left_front_wheel_joint" type="revolute">
+        <parent>base_link</parent><child>left_front_wheel</child>
+        <axis><xyz>0 1 0</xyz><limit><lower>-1e16</lower><upper>1e16</upper><effort>10</effort><velocity>30</velocity></limit><dynamics><damping>0.01</damping></dynamics></axis>
+      </joint>
+      <link name="left_rear_wheel">
+        <pose>-0.2 0.18 -0.04 0 0 0</pose>
+        <inertial><mass>0.25</mass><inertia><ixx>0.0001984375</ixx><iyy>0.0003125</iyy><izz>0.0001984375</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <collision name="tire"><pose>0 0 0 1.57079632679 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry><surface><friction><ode><mu>1.0</mu><mu2>0.25</mu2></ode></friction></surface></collision>
+        <visual name="wheel"><pose>0 0 0 1.57079632679 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry><material><ambient>0.22 0.24 0.28 1</ambient><diffuse>0.35 0.37 0.42 1</diffuse></material></visual>
+        <visual name="rotation_marker"><pose>0.025 0.024 0 0 0 0</pose><geometry><box><size>0.04 0.005 0.009</size></box></geometry><material><ambient>1 0.55 0.05 1</ambient><diffuse>1 0.55 0.05 1</diffuse></material></visual>
+      </link>
+      <joint name="left_rear_wheel_joint" type="revolute">
+        <parent>base_link</parent><child>left_rear_wheel</child>
+        <axis><xyz>0 1 0</xyz><limit><lower>-1e16</lower><upper>1e16</upper><effort>10</effort><velocity>30</velocity></limit><dynamics><damping>0.01</damping></dynamics></axis>
+      </joint>
+      <link name="right_front_wheel">
+        <pose>0.2 -0.18 -0.04 0 0 0</pose>
+        <inertial><mass>0.25</mass><inertia><ixx>0.0001984375</ixx><iyy>0.0003125</iyy><izz>0.0001984375</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <collision name="tire"><pose>0 0 0 1.57079632679 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry><surface><friction><ode><mu>1.0</mu><mu2>0.25</mu2></ode></friction></surface></collision>
+        <visual name="wheel"><pose>0 0 0 1.57079632679 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry><material><ambient>0.22 0.24 0.28 1</ambient><diffuse>0.35 0.37 0.42 1</diffuse></material></visual>
+        <visual name="rotation_marker"><pose>0.025 -0.024 0 0 0 0</pose><geometry><box><size>0.04 0.005 0.009</size></box></geometry><material><ambient>1 0.55 0.05 1</ambient><diffuse>1 0.55 0.05 1</diffuse></material></visual>
+      </link>
+      <joint name="right_front_wheel_joint" type="revolute">
+        <parent>base_link</parent><child>right_front_wheel</child>
+        <axis><xyz>0 1 0</xyz><limit><lower>-1e16</lower><upper>1e16</upper><effort>10</effort><velocity>30</velocity></limit><dynamics><damping>0.01</damping></dynamics></axis>
+      </joint>
+      <link name="right_rear_wheel">
+        <pose>-0.2 -0.18 -0.04 0 0 0</pose>
+        <inertial><mass>0.25</mass><inertia><ixx>0.0001984375</ixx><iyy>0.0003125</iyy><izz>0.0001984375</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <collision name="tire"><pose>0 0 0 1.57079632679 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry><surface><friction><ode><mu>1.0</mu><mu2>0.25</mu2></ode></friction></surface></collision>
+        <visual name="wheel"><pose>0 0 0 1.57079632679 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.045</length></cylinder></geometry><material><ambient>0.22 0.24 0.28 1</ambient><diffuse>0.35 0.37 0.42 1</diffuse></material></visual>
+        <visual name="rotation_marker"><pose>0.025 -0.024 0 0 0 0</pose><geometry><box><size>0.04 0.005 0.009</size></box></geometry><material><ambient>1 0.55 0.05 1</ambient><diffuse>1 0.55 0.05 1</diffuse></material></visual>
+      </link>
+      <joint name="right_rear_wheel_joint" type="revolute">
+        <parent>base_link</parent><child>right_rear_wheel</child>
+        <axis><xyz>0 1 0</xyz><limit><lower>-1e16</lower><upper>1e16</upper><effort>10</effort><velocity>30</velocity></limit><dynamics><damping>0.01</damping></dynamics></axis>
+      </joint>
+      <link name="camera_link">
+        <pose>0.20 0 0.06 0 0 0</pose>
+        <inertial><pose>0.035 0 0 0 0 0</pose><mass>0.1</mass><inertia><ixx>0.0000341667</ixx><iyy>0.0000541667</iyy><izz>0.0000616667</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <visual name="camera"><pose>0.035 0 0 0 0 0</pose><geometry><box><size>0.07 0.05 0.04</size></box></geometry><material><ambient>0.55 0.25 0.75 1</ambient><diffuse>0.55 0.25 0.75 1</diffuse></material></visual>
+        <collision name="camera_collision"><pose>0.035 0 0 0 0 0</pose><geometry><box><size>0.07 0.05 0.04</size></box></geometry></collision>
+      </link>
+      <joint name="camera_pan_joint" type="revolute">
+        <parent>base_link</parent><child>camera_link</child>
+        <axis><xyz>0 0 1</xyz><limit><lower>-1.57079632679</lower><upper>1.57079632679</upper><effort>1</effort><velocity>1</velocity></limit><dynamics><damping>0.05</damping></dynamics></axis>
+      </joint>
+      <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+        <left_joint>left_front_wheel_joint</left_joint><left_joint>left_rear_wheel_joint</left_joint>
+        <right_joint>right_front_wheel_joint</right_joint><right_joint>right_rear_wheel_joint</right_joint>
+        <wheel_separation>0.36</wheel_separation><wheel_radius>0.05</wheel_radius>
+        <topic>/vacuum_sim/cmd_vel</topic><odom_topic>/vacuum_sim/odom</odom_topic>
+        <tf_topic>/vacuum_sim/tf</tf_topic><frame_id>vacuum_sim/odom</frame_id><child_frame_id>vacuum_sim/base_link</child_frame_id>
+        <odom_publish_frequency>30</odom_publish_frequency>
+        <max_linear_velocity>0.25</max_linear_velocity><min_linear_velocity>-0.25</min_linear_velocity>
+        <max_angular_velocity>1.5</max_angular_velocity><min_angular_velocity>-1.5</min_angular_velocity>
+      </plugin>
+      <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+        <joint_name>camera_pan_joint</joint_name><topic>/vacuum_sim/camera_angle</topic>
+        <p_gain>0.5</p_gain><i_gain>0</i_gain><d_gain>0.05</d_gain><cmd_max>1</cmd_max><cmd_min>-1</cmd_min>
+      </plugin>
+      <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+        <topic>/vacuum_sim/joint_states</topic>
+      </plugin>
+    </model>
+  </world>
+</sdf>
