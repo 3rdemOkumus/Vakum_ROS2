@@ -77,7 +77,53 @@ launch_gui() {
     if [[ -r /usr/lib/libdrm.so.2 && -r /usr/lib/libdrm_amdgpu.so.1 && "$mode" != software && "${VACUUM_GZ_DRM_PRELOAD:-1}" != 0 ]]; then
         gui_env+=("LD_PRELOAD=/usr/lib/libdrm.so.2 /usr/lib/libdrm_amdgpu.so.1")
     fi
-    exec "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
+    if [[ "$WORLD" == "$WS/12_cad_gazebo/cad_lab.sdf" ]]; then
+        run_cad "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
+    else
+        exec "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
+    fi
+}
+
+# Synchronize only the rear motor joints and animate pads from native belt odometry.
+run_cad() {
+    local helper_pid=""
+    local -a opts=()
+    [[ "$1" == "--headless" ]] && { opts+=(--no-markers); shift; }
+    if "${GZ_RUN[@]}" python "$WS/12_cad_gazebo/track_motion.py" --probe "${opts[@]}"; then
+        "${GZ_RUN[@]}" python "$WS/12_cad_gazebo/track_motion.py" "${opts[@]}" &
+        helper_pid=$!
+    else
+        echo "CAD: Arka motor- palet surucusu icin once rgz cad-deps (Jetty Python paketleri) calistir." >&2
+        return 1
+    fi
+    cleanup_cad() {
+        if [[ -n "$helper_pid" ]]; then
+            kill "$helper_pid" 2>/dev/null || true
+            wait "$helper_pid" 2>/dev/null || true
+        fi
+    }
+    trap cleanup_cad EXIT
+    trap 'exit 130' INT TERM
+    local status=0
+    "$@" || status=$?
+    cleanup_cad
+    trap - EXIT INT TERM
+    return "$status"
+}
+
+# ApplyLinkWrench sums persistent forces; clear prior force before replacing it.
+vacuum_set() {
+    local chamber="$1" pressure="$2" force
+    local name="vacuum_cad_v1::vacuum_${chamber}"
+    local prefix="/world/vacuum_cad_lab/wrench"
+    force=$(awk -v p="$pressure" 'BEGIN {printf "%.6f", p * 0.04}')
+    "${GZ[@]}" topic -t "$prefix/clear" -m gz.msgs.Entity -p "name: \"$name\", type: LINK"
+    sleep 0.2
+    if awk -v p="$pressure" 'BEGIN {exit !(p > 0)}'; then
+        "${GZ[@]}" topic -t "$prefix/persistent" -m gz.msgs.EntityWrench \
+            -p "entity: {name: \"$name\", type: LINK}, wrench: {force: {z: -$force}}"
+    fi
+    echo "$chamber: $pressure Pa -> $force N (-Z, yatay zemin)"
 }
 
 case "${1:-}" in
@@ -96,10 +142,39 @@ case "${1:-}" in
         case "$1" in
             intel|software) launch_gui "$1" ;;
             cad-software) launch_gui software ;;
-            cad-server) exec "${GZ[@]}" sim -s -r "$WORLD" ;;
+            cad-server) run_cad --headless "${GZ[@]}" sim -s -r "$WORLD" ;;
             x11) launch_gui ;;
             server) exec "${GZ[@]}" sim -s -r "$WORLD" ;;
             *) launch_gui ;;
+        esac
+        ;;
+    cad-deps)
+        select_gz
+        if [[ "$GZ_SOURCE" == "system PATH" ]]; then
+            echo "Sistem Gazebo icin Jetty Python transport/msg paketlerini kur." >&2
+            exit 1
+        fi
+        pixi add --manifest-path "$GZ_SOURCE/pixi.toml" 'gz-transport-python=15.*'
+        ;;
+    cad-motion)
+        select_gz
+        exec "${GZ_RUN[@]}" python "$WS/12_cad_gazebo/track_motion.py" "${@:2}"
+        ;;
+    vacuum)
+        if [[ $# -ne 3 || ! "$2" =~ ^(front|rear|both|1|2)$ || ! "$3" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+            echo "Kullanim: rgz vacuum front|rear|both 0..6000 (Pa)"; exit 2
+        fi
+        if ! awk -v p="$3" 'BEGIN {exit !(p >= 0 && p <= 6000)}'; then
+            echo "Basinç farki 0..6000 Pa"; exit 2
+        fi
+        select_gz
+        if ! "${GZ[@]}" topic -l | grep -Fxq /world/vacuum_cad_lab/wrench/persistent; then
+            echo "CAD modeli / wrench sistemi bulunamadi. Once rgz cad." >&2; exit 1
+        fi
+        case "$2" in
+            front|1) vacuum_set front "$3" ;;
+            rear|2) vacuum_set rear "$3" ;;
+            both) vacuum_set front "$3"; vacuum_set rear "$3" ;;
         esac
         ;;
     bridge)
@@ -149,5 +224,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac

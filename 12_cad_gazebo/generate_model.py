@@ -86,14 +86,21 @@ add_link("camera_link", (.2727,0,.0705), [
     group("fasteners", range(16,20), STEEL, metal),
 ], [("box", (0,0,0), (.076,.04,.101))])
 
-# Palet surfaces are static visual meshes in this first drive experiment.
-add_link("left_track", (0,.1735,0), [group("belt", [5], RUBBER, black)])
-add_link("right_track", (0,-.1735,0), [group("belt", [4], RUBBER, black)])
+# TrackController applies belt surface velocity to these capsule-shaped collision links.
+# The original CAD belt mesh remains; the separately animated pads are visual only.
+TRACK_RADIUS = .038
+TRACK_COLLISIONS = [
+    ("box", (0,0,0), (.46,.055,2*TRACK_RADIUS)),
+    ("cylinder", (.23,0,0), (TRACK_RADIUS,.055)),
+    ("cylinder", (-.23,0,0), (TRACK_RADIUS,.055)),
+]
+add_link("left_track", (0,.1735,0), [group("belt", [5], RUBBER, black)], TRACK_COLLISIONS)
+add_link("right_track", (0,-.1735,0), [group("belt", [4], RUBBER, black)], TRACK_COLLISIONS)
 
 # Axis at CAD x=50/510, z=-34; left is CAD y=-319.5.
-# 38 mm effective collision radius clears CAD belt / seal geometry (37.1 mm max).
-# Physical pulley radius 31.5 mm; its actual mesh remains unchanged.
-RADIUS = .038
+# The actual pulley meshes rotate, but only track links contact the ground.
+# Pulley pitch/surface radius is approximated by the 31.5 mm CAD cylinder.
+RADIUS = .0315
 SEPARATION = .347
 for name, x, y, ids in [
     ("left_front_wheel", .230,.1735,[2]),
@@ -104,7 +111,7 @@ for name, x, y, ids in [
     groups = [group("pulley", ids[:1], PETG, dark)]
     if len(ids) > 1:
         groups.append(group("shaft", ids[1:], STEEL, metal))
-    add_link(name, (x,y,0), groups, [("cylinder", (0,0,0), (RADIUS,.055))], wheel=True)
+    add_link(name, (x,y,0), groups, wheel=True)
 
 all_indices = [i for l in links.values() for _,ids,_,_ in l["groups"] for i in ids]
 assert sorted(all_indices) == list(range(91)), "Each solid must be represented once."
@@ -160,7 +167,7 @@ def inertia(link):
     return mass,com,I
 
 robot=ET.Element("robot",name="vacuum_cad_v1")
-sdf=ET.Element("sdf",version="1.10")
+sdf=ET.Element("sdf",version="1.11")
 model=elem(sdf,"model",name="vacuum_cad_v1",canonical_link="base_link")
 elem(model,"self_collide","false")
 for name,l in links.items():
@@ -180,7 +187,10 @@ for name,l in links.items():
     for k,v in ii.items(): elem(it,k,v)
     for label,ids,density,color in l["groups"]:
         meshname=f"{name}_{label}.stl"
-        export_group(MESH/meshname,ids,l["origin"])
+        if "--reuse-meshes" not in sys.argv:
+            export_group(MESH/meshname,ids,l["origin"])
+        else:
+            assert (MESH/meshname).is_file(), meshname
         uv=elem(ul,"visual",name=label)
         elem(elem(uv,"geometry"),"mesh",filename=f"package://vacuum_cad_description/meshes/{meshname}")
         elem(elem(uv,"material",name=f"{name}_{label}"),"color",rgba=fmt(color))
@@ -199,8 +209,10 @@ for name,l in links.items():
         else:
             elem(ug,"cylinder",radius=str(dim[0]),length=str(dim[1]))
             cyl=elem(sg,"cylinder"); elem(cyl,"radius",dim[0]); elem(cyl,"length",dim[1])
+        if name.endswith("_track"):
             ode=elem(elem(elem(sc,"surface"),"friction"),"ode")
-            elem(ode,"mu","1.0"); elem(ode,"mu2","0.25")
+            elem(ode,"mu","0.8"); elem(ode,"mu2","3.0"); elem(ode,"fdir1","0 1 0")
+
     if name=="base_link": continue
     joint=name+"_joint"
     uj=elem(robot,"joint",name=joint,type="continuous" if l["wheel"] else "fixed")
@@ -217,22 +229,43 @@ for name,l in links.items():
         lim=elem(axis,"limit")
         for k,v in (("lower","-1e16"),("upper","1e16"),("effort","10"),("velocity","30")):elem(lim,k,v)
         elem(elem(axis,"dynamics"),"damping","0.01")
-        gaz=elem(robot,"gazebo",reference=name)
-        elem(gaz,"mu1","1.0");elem(gaz,"mu2","0.25")
+        if "_front_" in name:
+            # No motor on the front; a 1:1 ideal belt constraint turns the idler.
+            leader=joint.replace("_front_","_rear_")
+            elem(uj,"mimic",joint=leader,multiplier="1",offset="0")
+            mimic=elem(axis,"mimic",joint=leader,axis="axis")
+            for k,v in (("multiplier",1),("offset",0),("reference",0)): elem(mimic,k,v)
 
-# Plugins used by the existing lesson 11, with the same bridge topics.
-p=elem(model,"plugin",filename="gz-sim-diff-drive-system",name="gz::sim::systems::DiffDrive")
+# Native track contact physics. TrackedVehicle routes the target to the rear
+# motor; track_motion.py converts measured rear angular velocity to belt speed.
+# This models the kinematic belt transmission, not torque-resolved chain dynamics.
+p=elem(model,"plugin",filename="gz-sim-tracked-vehicle-system",name="gz::sim::systems::TrackedVehicle")
 for side in ("left","right"):
-    for end in ("front","rear"):
-        elem(p,f"{side}_joint",f"{side}_{end}_wheel_joint")
-for k,v in (("wheel_separation",SEPARATION),("wheel_radius",RADIUS),
+    cfg=elem(p,f"{side}_track")
+    elem(cfg,"link",f"{side}_track")
+    elem(cfg,"velocity_topic",f"/vacuum_sim/{side}_rear_target")
+for k,v in (("tracks_separation",SEPARATION),("track_height",2*TRACK_RADIUS),
+    ("steering_efficiency",.65),("body_link","base_link"),
     ("topic","/vacuum_sim/cmd_vel"),("odom_topic","/vacuum_sim/odom"),
     ("tf_topic","/vacuum_sim/tf"),("frame_id","vacuum_sim/odom"),
-    ("child_frame_id","vacuum_sim/base_link"),("odom_publish_frequency",30),
-    ("max_linear_velocity",.25),("min_linear_velocity",-.25),
-    ("max_angular_velocity",1.5),("min_angular_velocity",-1.5)):
+    ("child_frame_id","vacuum_sim/base_link"),("odom_publish_frequency",30)):
     elem(p,k,v)
+for tag,limit,accel in (("linear_velocity",.25,.35),("angular_velocity",1.5,2.0)):
+    lim=elem(p,tag)
+    for k,v in (("min_velocity",-limit),("max_velocity",limit),("min_acceleration",-accel),("max_acceleration",accel)): elem(lim,k,v)
+for side in ("left","right"):
+    track=elem(model,"plugin",filename="gz-sim-track-controller-system",name="gz::sim::systems::TrackController")
+    for k,v in (("link",f"{side}_track"),("velocity_topic",f"/vacuum_sim/{side}_track/cmd_vel"),("odometry_topic",f"/vacuum_sim/{side}_track/odom"),
+                ("odometry_publish_frequency",30),("min_velocity",-.65),("max_velocity",.65),
+                ("min_acceleration",-1),("max_acceleration",1),("max_command_age",.5)):
+        elem(track,k,v)
+    motor=elem(model,"plugin",filename="gz-sim-joint-controller-system",name="gz::sim::systems::JointController")
+    elem(motor,"joint_name",f"{side}_rear_wheel_joint")
+    elem(motor,"topic",f"/vacuum_sim/{side}_rear_motor/cmd_vel")
 elem(elem(model,"plugin",filename="gz-sim-joint-state-publisher-system",name="gz::sim::systems::JointStatePublisher"),"topic","/vacuum_sim/joint_states")
+# Avoid collapsing the track links needed by the native Gazebo systems.
+for name in ("left_track","right_track","vacuum_front","vacuum_rear"):
+    elem(elem(robot,"gazebo",reference=name+"_joint"),"preserveFixedJoint","true")
 # Gazebo URDF parsing can also preserve the model-level plugins.
 import copy
 for plugin in model.findall("plugin"):

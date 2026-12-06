@@ -126,3 +126,24 @@ Gazebo varsayılan olarak ~/Gazebo_Jetty_Test Pixi ortamından, ROS 2 komutları
 Ana teori ve yan uygulama serisi ayrı takip edilir. Ana teoride sıradaki konu 12 — Launch ve Parameters.
 
 Bu başlangıç sürümü sohbetimizdeki örneklerden yeniden oluşturulmuştur. E0 üzerindeki yerel dosyaların birebir kopyası değildir. E0'da derleme ve haberleşme testi yapılmalıdır.
+
+## CAD tabanlı robot simülasyonu — V0.13
+
+CATIA'da tasarladığım vakumlu yapı bakım ve denetim robotunun gerçek montajını
+STEP formatından ROS 2 URDF ve Gazebo SDF modeline dönüştürdüm. Parça geometrilerini
+koruyarak 91 katı gövdeden 25 STL mesh, 10 link ve 9 joint oluşturdum.
+Bu çalışmada kamera kulesinin bulunduğu yönü ön kabul ettim ve tahriki yalnızca
+arkadaki iki kasnağa uygulayacak şekilde düzenledim. Ön kasnaklar palet hareketini
+takip eder; paletlerin zeminle teması Gazebo'nun TrackController sistemi üzerinden
+modellenir. Görsel pabuç hareketini palet odometrisiyle senkronize ettim.
+
+İki bağımsız vakum odasının basınç farkından oluşan basma kuvvetini F = ΔP × A
+bağıntısıyla hesaplayıp Gazebo ortamında ayrı ayrı uygulanabilir hale getirdim.
+Bu deney yatay zeminde hareket ve normal kuvvet etkisini değerlendirmek içindir;
+gerçek emiş, sızdırmazlık ve palet deformasyonu henüz simüle edilmez.
+
+Güncelleme ve başlatma: `rpull`, `rgz cad`. Eksik Python bağımlılığı için
+`rgz cad-deps`. Hareket: `rgz native-drive 0.1 0.0`. Vakum:
+`rgz vacuum front 2500`, `rgz vacuum rear 5000`, `rgz vacuum both 0`.
+
+[CAD simülasyonu, deney adımları ve teknik açıklama](12_cad_gazebo/README.md)

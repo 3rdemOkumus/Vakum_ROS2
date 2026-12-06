@@ -32,13 +32,46 @@ for name, j in joints.items():
 assert children==set(links)-{"base_link"}
 wheels=[n for n,j in joints.items() if j.get("type")=="continuous"]
 assert len(wheels)==4
-p=s.find("plugin[@name='gz::sim::systems::DiffDrive']")
-assert {j.text for j in p.findall("left_joint")+p.findall("right_joint")}==set(wheels)
-assert float(p.findtext("wheel_separation"))==.347
-assert float(p.findtext("wheel_radius"))==.038
-for wheel in wheels:
-    child=joints[wheel].find("child").get("link")
-    assert float(slinks[child].findtext("collision/geometry/cylinder/radius"))==.038
+assert s.find("plugin[@name='gz::sim::systems::DiffDrive']") is None
+p=s.find("plugin[@name='gz::sim::systems::TrackedVehicle']")
+assert float(p.findtext("tracks_separation"))==.347
+assert float(p.findtext("track_height"))==.076
+motor_plugins=s.findall("plugin[@name='gz::sim::systems::JointController']")
+assert {e.findtext("joint_name") for e in motor_plugins}=={
+    "left_rear_wheel_joint","right_rear_wheel_joint"}
+track_plugins=s.findall("plugin[@name='gz::sim::systems::TrackController']")
+assert len(track_plugins)==2
+for side in ("left","right"):
+    name=f"{side}_track"
+    rear=f"{side}_rear_wheel_joint"
+    front=f"{side}_front_wheel_joint"
+    assert joints[front].find("mimic").get("joint")==rear
+    assert sjoints[front].find("axis/mimic").get("joint")==rear
+    assert joints[rear].find("mimic") is None
+    assert float(joints[rear].find("origin").get("xyz").split()[0])==-.23
+    assert float(joints[front].find("origin").get("xyz").split()[0])==.23
+    assert not slinks[f"{side}_front_wheel"].findall("collision")
+    assert not slinks[f"{side}_rear_wheel"].findall("collision")
+    assert len(slinks[name].findall("collision"))==3
+    tc=next(e for e in track_plugins if e.findtext("link")==name)
+    cfg=p.find(f"{side}_track")
+    assert cfg.findtext("link")==name
+    assert cfg.findtext("velocity_topic")==f"/vacuum_sim/{side}_rear_target"
+    assert tc.findtext("velocity_topic")==f"/vacuum_sim/{side}_track/cmd_vel"
+    assert float(tc.findtext("max_command_age"))==.5
+    assert tc.findtext("odometry_topic")==f"/vacuum_sim/{side}_track/odom"
+    assert float(slinks[name].findtext("collision/geometry/box/size").split()[2])==.076
+assert w.find("plugin[@name='gz::sim::systems::ApplyLinkWrench']") is not None
+# Test the closed visual belt path at all transitions, forwards and backwards.
+from track_motion import pad_pose, PERIMETER, HALF_LENGTH, PAD_RADIUS, PAD_COUNT
+assert PAD_COUNT==44
+straight=2*HALF_LENGTH
+arc=math.pi*PAD_RADIUS
+for d in (0,straight,straight+arc,2*straight+arc,PERIMETER):
+    a=pad_pose(d-1e-8); b=pad_pose(d+1e-8)
+    assert math.hypot(a[0]-b[0],a[1]-b[1])<1e-6
+assert pad_pose(.1)==pad_pose(.1) and math.isclose(pad_pose(-.1)[0],pad_pose(PERIMETER-.1)[0])
+assert math.isclose(pad_pose(0)[1], PAD_RADIUS)
 refs=set()
 bounds=[]
 for name, l in links.items():
@@ -69,3 +102,5 @@ assert .57 < maxs[0]-mins[0] < .59 and .40 < maxs[1]-mins[1] < .42
 print(f"PASS: {len(links)} links, {len(joints)} joints, {len(wheels)} rotating joints, {len(refs)} STL files")
 print("Visual size (m):",*[round(b-a,4) for a,b in zip(mins,maxs)])
 print("Estimated mass (kg):",round(sum(float(l.find("inertial/mass").get("value")) for l in links.values()),3))
+
+print("PASS: rear-only motor control, front mimic, native track surfaces, 44 pads per side, vacuum wrench plugin")

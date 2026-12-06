@@ -1,23 +1,95 @@
-# CAD → URDF → Gazebo | Montaj V1
+# V0.13 — CAD tabanlı paletli robot ve vakum kuvveti deneyi
 
-Kaynak: `ROS2_Montaj_Deney/Montaj_V1.step.stp` (CATIA V5 AP203).
-91 katı gövde, montaj koordinatları korunarak 25 metre ölçekli STL
-görsel mesh dosyasına dönüştürüldü. Renkler simülasyon için atanmıştır.
+Bu çalışmada CATIA'da oluşturduğum yapı bakım ve denetim robotunun mekanik montajını
+ROS 2 ve Gazebo Sim ortamına aktardım. Amacım, gerçek geometriden uzaklaşmadan
+robotun hareketini, güç aktarımını ve vakum kuvvetinin zemin temasına etkisini
+deneysel olarak incelemek.
 
-## Çalıştırma (CachyOS + mevcut Pixi ortamları)
+## Mekanik model
 
-Önce açık olan eski Gazebo simülasyonunu kapat. Depoyu güncelle:
+- Montaj kaynağı: `ROS2_Montaj_Deney/Montaj_V1.step.stp`.
+- 91 katı gövdeyi CAD koordinatları korunarak 25 adet STL mesh dosyasına dönüştürdüm.
+- URDF'de 10 link, 4 döner ve 5 sabit joint tanımladım.
+- Robotun ön yönünü kamera kulesinin bulunduğu taraf (+X) olarak kabul ettim.
+  Tahrikli kasnaklar karşı tarafta (arka, −X); ön kasnaklar motora bağlı değildir.
+- Ön/arka kasnak merkezleri X = ±230 mm, sol/sağ merkezleri Y = ±173,5 mm.
+- Montaj görsel boyutu yaklaşık 580 × 416 × 177 mm. Varsayılan malzeme
+  yoğunluklarına göre hesapladığım tahmini kütle 6,07 kg'dır.
+
+## Paletli hareket sistemi
+
+İlk sürümde dört kasnak üzerinden yaptığım diferansiyel sürüş yaklaşımını
+değiştirdim. Gazebo'nun `TrackedVehicle` ve `TrackController` sistemlerini kullanarak
+palet-zemin temasını hareketli yüzey olarak modelledim.
+
+```mermaid
+flowchart TD
+    A["Hız komutu (Twist)"] --> B["TrackedVehicle: sol/sağ hedef"]
+    B --> C["Arka kasnak motor kontrolü"]
+    C --> D["Ölçülen arka kasnak açısal hızı"]
+    D --> E["Palet hızı: v = ωr"]
+    E --> F["TrackController: zemin teması"]
+    C --> G["Ön kasnak: pasif takipçi (mimic)"]
+    F --> H["Palet odometrisi ve görsel pabuçlar"]
+```
+
+Yalnızca iki arka joint'e motor hız komutu gönderilir. Ön kasnaklar 1:1
+mimic kısıtıyla arka kasnak hareketini takip eder. Arka kasnak hızı
+Gazebo'nun joint state mesajından okunur ve CAD'deki 31,5 mm kasnak
+yarıçapı kullanılarak palet yüzey hızına dönüştürülür (v = ωr).
+Gövdeyi hareket ettiren temas kuvvetleri, tekerlek çarpışmaları yerine
+Gazebo'nun gerçek fizik motorunda palet temas yüzeyleri üzerinden hesaplanır.
+Her palet için 44 görsel pabuç; palet odometrisinin konumuna göre kapalı yörüngede
+hareket eder. Orijinal CAD palet mesh'i ve diğer parçaların geometrisi korunmuştur.
+
+Bu aşamada güç aktarımı kinematik olarak modellenmiştir; her pabuç ayrı fiziksel
+gövde değildir. Palet gerilmesi, dişli teması, kayış deformasyonu, gerçek motor
+torku ve verimi doğrulanmış değildir. CAD içindeki motor konumlarını değiştirmedim.
+Yerleşim ve tahrik yönü değişikliği simülasyon bağlantılarında tanımlanmıştır.
+
+## Vakum kuvveti
+
+İki bağımsız vakum odasının etkisini basınç farkından kaynaklanan eşdeğer normal
+kuvvet olarak modelledim. Her bir odanın etkin yüzey alanı 200 × 200 mm olarak kabul
+edilmiştir:
+
+**F = ΔP × A**, A = 0,04 m².
+
+| Basınç farkı | Bir oda | İki oda |
+|---:|---:|---:|
+| 0 Pa | 0 N | 0 N |
+| 1000 Pa | 40 N | 80 N |
+| 2500 Pa | 100 N | 200 N |
+| 5000 Pa | 200 N | 400 N |
+| 6000 Pa | 240 N | 480 N |
+
+`ApplyLinkWrench` sistemi sayesinde ön ve arka odalara ayrı ayrı, dünya
+koordinatında aşağı yönde (−Z) sürekli kuvvet uygulanır. Yeni değer, önceki
+kuvveti kaldırarak onun yerine geçer. Yatay zemin deneyidir; gerçek vakum
+kaçakları, fan akışı, yüzey sızdırmazlığı veya duvara tutunma henüz modellenmemiştir.
+
+## Çalıştırma
+
+Mevcut CachyOS / Gazebo Jetty Pixi ortamı kullanılır. Önce eski Gazebo'yu kapat.
+Repo kökünde:
 
 ```bash
 git pull --ff-only
 rgz cad
 ```
 
-`rgz` takma adı yoksa, depo kökünden `bash kisayollar/gazebo_tools.sh cad`.
-Grafik sürücü hatasında `rgz cad-software`; GUI olmadan `rgz cad-server`.
-Mevcut Gazebo Jetty ortamı ve XCB / DRM ayarları kullanılır.
+Python transport bağımlılığı eksikse yalnızca bir kez:
 
-İkinci terminal (ROS gerekli değil):
+```bash
+rgz cad-deps
+rgz cad
+```
+
+`rgz` yoksa repo kökünde `bash kisayollar/gazebo_tools.sh cad` çalıştırılabilir.
+Grafik hatasında `rgz cad-software`, GUI olmadan `rgz cad-server`.
+Normal başlatmada arka motor/palet senkronizasyon yardımcısı otomatik açılır.
+
+İkinci terminal:
 
 ```bash
 rgz native-drive 0.1 0.0
@@ -25,43 +97,45 @@ rgz native-drive 0.0 0.6
 rgz native-stop
 ```
 
-İstersen ayrı terminalde `rgz bridge` ve üçüncü terminalde:
+Vakum deneyi için simülasyon çalışırken:
 
 ```bash
-rgz drive 0.1 0.0 3
-rgz odom
-rgz joints
+rgz vacuum front 2500
+rgz vacuum rear 5000
+rgz vacuum both 5000
+rgz vacuum both 0
 ```
 
-Bu deney önceki dersle aynı `/vacuum_sim/cmd_vel`, `/vacuum_sim/odom`,
-`/vacuum_sim/joint_states` topic'lerini kullanır; iki dünyayı eşzamanlı
-çalıştırma. Gazebo modelinin doğrudan çalışması için ROS build gerekmez.
+Komutlar Pa cinsinden 0–6000 aralığındadır; 0 uygulanan kuvveti temizler.
+Önce düşük kuvvetlerle çalışıp hareketi gözlemle, ardından karşılaştırma yap.
+Son komut vakumu kapatır; motor komutu ayrıca durdurulmalıdır.
 
-## Dosyalar
+ROS 2 ile kullanım: ayrı terminalde `rgz bridge`, diğerinde
+`rgz drive 0.1 0.0 3`, `rgz odom` ve `rgz joints`.
+İki Gazebo dünyası aynı eğitim topic'lerini kullandığı için eşzamanlı açılmamalıdır.
+`TrackedVehicle` odometrisi hedef hız temellidir; bağımsız gerçek konum ölçümü
+olarak değerlendirilmemelidir. Kamera kulesi sabit; eski `rgz camera` bu model için geçerli değildir.
 
-- `src/vacuum_cad_description/urdf/vacuum_cad_v1.urdf`: ROS 2 kinematik modeli.
-- `src/vacuum_cad_description/model.sdf`: Gazebo Sim modeli; URDF ile aynı mesh, link, eklem ve kütle değerleri.
-- `src/vacuum_cad_description/meshes/`: gerçek CAD üzerinden oluşturulan STL.
-- `cad_lab.sdf`: zemin, ışık, fizik ve CAD modelini içeren dünya.
-- `generate_model.py`: FreeCAD Python ile kaynak STEP'ten iki modeli ve STL'leri yeniden üretir.
-- `check_model.py`: ROS/Gazebo kurulu olmadan model yapısı ve STL kontrolü.
+## Dosyalar ve doğrulama
+
+- [URDF](../src/vacuum_cad_description/urdf/vacuum_cad_v1.urdf)
+- [SDF modeli](../src/vacuum_cad_description/model.sdf)
+- [Gazebo dünyası](cad_lab.sdf)
+- [Arka motor ve palet kontrolü](track_motion.py)
+- [CAD dönüştürücü](generate_model.py)
+- [Çevrimdışı kontrol](check_model.py)
 
 ```bash
 python3 12_cad_gazebo/check_model.py
 ```
 
-İsteğe bağlı ROS 2 paketi: mevcut ROS 2 ortamında `colcon build --packages-select vacuum_cad_description`.
-URDF'de mesh yolları `package://vacuum_cad_description/meshes/...` şeklindedir.
-Gazebo SDF ise `model://vacuum_cad_description/meshes/...` kullanır.
+Mesh boyutları, eklem eksenleri, arka motor ve ön takipçi eşlemesi,
+palet kapalı yörüngesi, kuvvet komutları ve yapısal XML kontrolleri geçti.
+Gazebo çalışma zamanı testi E0 / CachyOS üzerinde yapılacaktır.
 
-## Mekanik model ve kabuller
+### Teknik referanslar
 
-- Base koordinatı CAD'deki (280, -146, -34) mm; ROS +X kamera yönüne, +Y sola, +Z yukarı bakar.
-- Dört kasnak ekseni CAD'den: ön/arka X = +/-230 mm; sol/sağ Y = +/-173.5 mm; Z = 0. Dönüş ekseni (0,1,0).
-- 10 link, 4 continuous + 5 fixed joint. Kamera kulesi, vakum odaları ve paletler sabit bağlanır.
-- Montaj görsel boyutu yaklaşık 580 × 416 × 177 mm.
-- Kütle ~6.069 kg: geometrik hacimler ve varsayılan Al/PETG/çelik/kauçuk yoğunlukları; malzeme/kütle ölçümü değildir. Ataletler kutu yaklaşımıyla hesaplanır.
-- Kasnak silindirik yüzey yarıçapı 31.5 mm. İlk deneyde palet zarfını temsil eden 38 mm efektif tekerlek çarpışma yarıçapı kullanılır. Palet mesh'i sabit görünür; palet segmentleri dönmez.
-- Dört tekerlekli diferansiyel sürüş, gerçek palet dinamiği değildir. Vakum emişi, duvara tutunma, fan akışı ve kamera sensörü bu sürümde simüle edilmez. Kamera kulesi sabit olduğu için eski `rgz camera` burada geçerli değildir.
-- Çarpışmalar basit kutu/silindirlerle modellenir. Mevcut 11. ders davranışı değişmez.
-- XML, tüm STL referansları, eklem koordinatları, kütle/atalet pozitifliği, mesh boyutları ve bash sözdizimi kontrol edilmiştir. Gazebo/ROS 2 çalışma zamanı testi kullanıcı ortamında yapılmalıdır.
+- [Gazebo Sim 10 — TrackedVehicle](https://gazebosim.org/api/sim/10/classgz_1_1sim_1_1systems_1_1TrackedVehicle.html)
+- [Gazebo Sim 10 — TrackController](https://gazebosim.org/api/sim/10/classgz_1_1sim_1_1systems_1_1TrackController.html)
+- [Gazebo Sim 10 — ApplyLinkWrench](https://gazebosim.org/api/sim/10/classgz_1_1sim_1_1systems_1_1ApplyLinkWrench.html)
+- [Gazebo Transport 15 — Python interface](https://gazebosim.org/api/transport/15/python.html)

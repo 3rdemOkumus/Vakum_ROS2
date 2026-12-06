@@ -127,7 +127,7 @@
     <inertial>
       <origin xyz="-1.29178961e-05 -9.6711436e-15 -0.00725193349" rpy="0 0 0" />
       <mass value="0.542049473" />
-      <inertia ixx="0.00299833379" iyy="0.00271997809" izz="0.00382459861" ixy="6.77186905e-20" ixz="6.12822536e-08" iyz="-1.00659136e-16" />
+      <inertia ixx="0.00299848262" iyy="0.00271997809" izz="0.00382474744" ixy="6.77186905e-20" ixz="6.12822536e-08" iyz="-1.00659136e-16" />
     </inertial>
     <visual name="cover">
       <geometry>
@@ -235,6 +235,24 @@
         <color rgba="0.09 0.1 0.11 1" />
       </material>
     </visual>
+    <collision name="collision_0">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.46 0.055 0.076" />
+      </geometry>
+    </collision>
+    <collision name="collision_1">
+      <origin xyz="0.23 0 0" rpy="1.57079633 0 0" />
+      <geometry>
+        <cylinder radius="0.038" length="0.055" />
+      </geometry>
+    </collision>
+    <collision name="collision_2">
+      <origin xyz="-0.23 0 0" rpy="1.57079633 0 0" />
+      <geometry>
+        <cylinder radius="0.038" length="0.055" />
+      </geometry>
+    </collision>
   </link>
   <joint name="left_track_joint" type="fixed">
     <parent link="base_link" />
@@ -245,7 +263,7 @@
     <inertial>
       <origin xyz="-9.13586957e-06 2.77555756e-17 0.00204997964" rpy="0 0 0" />
       <mass value="0.353188499" />
-      <inertia ixx="0.000233652933" iyy="0.00828368455" izz="0.00822809748" ixy="0" ixz="0" iyz="0" />
+      <inertia ixx="0.000233663751" iyy="0.00828729684" izz="0.00823169895" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual name="belt">
       <geometry>
@@ -255,6 +273,24 @@
         <color rgba="0.09 0.1 0.11 1" />
       </material>
     </visual>
+    <collision name="collision_0">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.46 0.055 0.076" />
+      </geometry>
+    </collision>
+    <collision name="collision_1">
+      <origin xyz="0.23 0 0" rpy="1.57079633 0 0" />
+      <geometry>
+        <cylinder radius="0.038" length="0.055" />
+      </geometry>
+    </collision>
+    <collision name="collision_2">
+      <origin xyz="-0.23 0 0" rpy="1.57079633 0 0" />
+      <geometry>
+        <cylinder radius="0.038" length="0.055" />
+      </geometry>
+    </collision>
   </link>
   <joint name="right_track_joint" type="fixed">
     <parent link="base_link" />
@@ -275,12 +311,6 @@
         <color rgba="0.17 0.2 0.23 1" />
       </material>
     </visual>
-    <collision name="collision_0">
-      <origin xyz="0 0 0" rpy="1.57079633 0 0" />
-      <geometry>
-        <cylinder radius="0.038" length="0.055" />
-      </geometry>
-    </collision>
   </link>
   <joint name="left_front_wheel_joint" type="continuous">
     <parent link="base_link" />
@@ -289,16 +319,13 @@
     <axis xyz="0 1 0" />
     <limit effort="10" velocity="30" />
     <dynamics damping="0.01" />
+    <mimic joint="left_rear_wheel_joint" multiplier="1" offset="0" />
   </joint>
-  <gazebo reference="left_front_wheel">
-    <mu1>1.0</mu1>
-    <mu2>0.25</mu2>
-  </gazebo>
   <link name="left_rear_wheel">
     <inertial>
       <origin xyz="-4.7728835e-17 -3.59388123e-05 -9.45032623e-15" rpy="0 0 0" />
       <mass value="0.228507281" />
-      <inertia ixx="0.000145506526" iyy="0.000130746943" izz="0.000145243344" ixy="3.91962571e-22" ixz="-2.04573812e-32" iyz="9.44723866e-20" />
+      <inertia ixx="0.000150177467" iyy="0.000140352007" izz="0.000150177467" ixy="3.91962571e-22" ixz="-2.04573812e-32" iyz="9.44723866e-20" />
     </inertial>
     <visual name="pulley">
       <geometry>
@@ -316,12 +343,6 @@
         <color rgba="0.48 0.5 0.53 1" />
       </material>
     </visual>
-    <collision name="collision_0">
-      <origin xyz="0 0 0" rpy="1.57079633 0 0" />
-      <geometry>
-        <cylinder radius="0.038" length="0.055" />
-      </geometry>
-    </collision>
   </link>
   <joint name="left_rear_wheel_joint" type="continuous">
     <parent link="base_link" />
@@ -331,15 +352,11 @@
     <limit effort="10" velocity="30" />
     <dynamics damping="0.01" />
   </joint>
-  <gazebo reference="left_rear_wheel">
-    <mu1>1.0</mu1>
-    <mu2>0.25</mu2>
-  </gazebo>
   <link name="right_front_wheel">
     <inertial>
       <origin xyz="-5.55111512e-17 -1.65423231e-14 1.88670413e-13" rpy="0 0 0" />
       <mass value="0.196471989" />
-      <inertia ixx="0.00012996493" iyy="0.000129700457" izz="0.000129701748" ixy="0" ixz="0" iyz="0" />
+      <inertia ixx="0.000134635871" iyy="0.000139305521" izz="0.000134635871" ixy="0" ixz="0" iyz="0" />
     </inertial>
     <visual name="pulley">
       <geometry>
@@ -349,12 +366,6 @@
         <color rgba="0.17 0.2 0.23 1" />
       </material>
     </visual>
-    <collision name="collision_0">
-      <origin xyz="0 0 0" rpy="1.57079633 0 0" />
-      <geometry>
-        <cylinder radius="0.038" length="0.055" />
-      </geometry>
-    </collision>
   </link>
   <joint name="right_front_wheel_joint" type="continuous">
     <parent link="base_link" />
@@ -363,16 +374,13 @@
     <axis xyz="0 1 0" />
     <limit effort="10" velocity="30" />
     <dynamics damping="0.01" />
+    <mimic joint="right_rear_wheel_joint" multiplier="1" offset="0" />
   </joint>
-  <gazebo reference="right_front_wheel">
-    <mu1>1.0</mu1>
-    <mu2>0.25</mu2>
-  </gazebo>
   <link name="right_rear_wheel">
     <inertial>
       <origin xyz="-9.98130784e-15 3.59388123e-05 1.14820638e-16" rpy="0 0 0" />
       <mass value="0.228507281" />
-      <inertia ixx="0.000145278469" iyy="0.000130777728" izz="0.000145502186" ixy="-6.62416744e-20" ixz="-1.8544187e-31" iyz="-5.06729211e-21" />
+      <inertia ixx="0.000150173317" iyy="0.000140343707" izz="0.000150173317" ixy="-6.62416744e-20" ixz="-1.8544187e-31" iyz="-5.06729211e-21" />
     </inertial>
     <visual name="pulley">
       <geometry>
@@ -390,12 +398,6 @@
         <color rgba="0.48 0.5 0.53 1" />
       </material>
     </visual>
-    <collision name="collision_0">
-      <origin xyz="0 0 0" rpy="1.57079633 0 0" />
-      <geometry>
-        <cylinder radius="0.038" length="0.055" />
-      </geometry>
-    </collision>
   </link>
   <joint name="right_rear_wheel_joint" type="continuous">
     <parent link="base_link" />
@@ -405,28 +407,88 @@
     <limit effort="10" velocity="30" />
     <dynamics damping="0.01" />
   </joint>
-  <gazebo reference="right_rear_wheel">
-    <mu1>1.0</mu1>
-    <mu2>0.25</mu2>
+  <gazebo reference="left_track_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+  <gazebo reference="right_track_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+  <gazebo reference="vacuum_front_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+  <gazebo reference="vacuum_rear_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
   </gazebo>
   <gazebo>
-    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
-      <left_joint>left_front_wheel_joint</left_joint>
-      <left_joint>left_rear_wheel_joint</left_joint>
-      <right_joint>right_front_wheel_joint</right_joint>
-      <right_joint>right_rear_wheel_joint</right_joint>
-      <wheel_separation>0.347</wheel_separation>
-      <wheel_radius>0.038</wheel_radius>
+    <plugin filename="gz-sim-tracked-vehicle-system" name="gz::sim::systems::TrackedVehicle">
+      <left_track>
+        <link>left_track</link>
+        <velocity_topic>/vacuum_sim/left_rear_target</velocity_topic>
+      </left_track>
+      <right_track>
+        <link>right_track</link>
+        <velocity_topic>/vacuum_sim/right_rear_target</velocity_topic>
+      </right_track>
+      <tracks_separation>0.347</tracks_separation>
+      <track_height>0.076</track_height>
+      <steering_efficiency>0.65</steering_efficiency>
+      <body_link>base_link</body_link>
       <topic>/vacuum_sim/cmd_vel</topic>
       <odom_topic>/vacuum_sim/odom</odom_topic>
       <tf_topic>/vacuum_sim/tf</tf_topic>
       <frame_id>vacuum_sim/odom</frame_id>
       <child_frame_id>vacuum_sim/base_link</child_frame_id>
       <odom_publish_frequency>30</odom_publish_frequency>
-      <max_linear_velocity>0.25</max_linear_velocity>
-      <min_linear_velocity>-0.25</min_linear_velocity>
-      <max_angular_velocity>1.5</max_angular_velocity>
-      <min_angular_velocity>-1.5</min_angular_velocity>
+      <linear_velocity>
+        <min_velocity>-0.25</min_velocity>
+        <max_velocity>0.25</max_velocity>
+        <min_acceleration>-0.35</min_acceleration>
+        <max_acceleration>0.35</max_acceleration>
+      </linear_velocity>
+      <angular_velocity>
+        <min_velocity>-1.5</min_velocity>
+        <max_velocity>1.5</max_velocity>
+        <min_acceleration>-2.0</min_acceleration>
+        <max_acceleration>2.0</max_acceleration>
+      </angular_velocity>
+    </plugin>
+  </gazebo>
+  <gazebo>
+    <plugin filename="gz-sim-track-controller-system" name="gz::sim::systems::TrackController">
+      <link>left_track</link>
+      <velocity_topic>/vacuum_sim/left_track/cmd_vel</velocity_topic>
+      <odometry_topic>/vacuum_sim/left_track/odom</odometry_topic>
+      <odometry_publish_frequency>30</odometry_publish_frequency>
+      <min_velocity>-0.65</min_velocity>
+      <max_velocity>0.65</max_velocity>
+      <min_acceleration>-1</min_acceleration>
+      <max_acceleration>1</max_acceleration>
+      <max_command_age>0.5</max_command_age>
+    </plugin>
+  </gazebo>
+  <gazebo>
+    <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+      <joint_name>left_rear_wheel_joint</joint_name>
+      <topic>/vacuum_sim/left_rear_motor/cmd_vel</topic>
+    </plugin>
+  </gazebo>
+  <gazebo>
+    <plugin filename="gz-sim-track-controller-system" name="gz::sim::systems::TrackController">
+      <link>right_track</link>
+      <velocity_topic>/vacuum_sim/right_track/cmd_vel</velocity_topic>
+      <odometry_topic>/vacuum_sim/right_track/odom</odometry_topic>
+      <odometry_publish_frequency>30</odometry_publish_frequency>
+      <min_velocity>-0.65</min_velocity>
+      <max_velocity>0.65</max_velocity>
+      <min_acceleration>-1</min_acceleration>
+      <max_acceleration>1</max_acceleration>
+      <max_command_age>0.5</max_command_age>
+    </plugin>
+  </gazebo>
+  <gazebo>
+    <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+      <joint_name>right_rear_wheel_joint</joint_name>
+      <topic>/vacuum_sim/right_rear_motor/cmd_vel</topic>
     </plugin>
   </gazebo>
   <gazebo>

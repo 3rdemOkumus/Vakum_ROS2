@@ -58,5 +58,6 @@
       <name>vacuum_cad_v1</name>
       <pose>0 0 0.05 0 0 0</pose>
     </include>
+    <plugin name="gz::sim::systems::ApplyLinkWrench" filename="gz-sim-apply-link-wrench-system" />
   </world>
 </sdf>
