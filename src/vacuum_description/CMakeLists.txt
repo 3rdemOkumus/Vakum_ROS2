@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(vacuum_description)
+find_package(ament_cmake REQUIRED)
+install(DIRECTORY urdf launch DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS scripts/camera_joint_state DESTINATION lib/${PROJECT_NAME})
+ament_package()
