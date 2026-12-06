@@ -2,7 +2,7 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
-## V0.4 — ROS 2 uygulamalı eğitim altyapısı
+## V0.5 — ROS 2 uygulamalı eğitim altyapısı
 
 CachyOS / Fish, ROS 2 Lyrical (RoboStack/Pixi). İlk deneyler: Node, Python Publisher, C++ Subscriber ve kısayollar. Bu sürüm sanal basınç verisi kullanır; gerçek donanımı sürmez.
 
@@ -64,6 +64,16 @@ rbuild
 Ayrı terminallerde rpressure 1, rpressure 2, rdiff ve rdualstatus. rdiff_echo ile sonucu izle. Varsayılan basınçlar 5000 ve 4200 Pa, fark 800 Pa. İsteğe bağlı örnek: rpressure 2 3500. Bu ders gerçek donanım sürmez ve eski ölçüm zaman aşımını henüz denetlemez.
 
 [Ders 04 notları](ders_notlari/04_dual_vacuum.md)
+
+## Yan ders 05 — Özel Message
+
+Güncelleme: rpull, source ~/Vakum_ROS2/kisayollar/setup_fish.fish, rbuild. Pixi ortamında rosidl_default_generators ve rosidl_default_runtime gereklidir.
+
+Eski Node'ları durdur. Ayrı terminallerde rpressure 1, rpressure 2, rmsg ve rmsgtool read. rmsgtool show şemayı, rmsgtool echo ham mesajı, rmsgtool info Topic bilgisini gösterir. Eski rdiff komutu korunur.
+
+Yeni paket: src/vacuum_interfaces. Mesaj: vacuum_interfaces/msg/VacuumStatus. Topic: /vacuum_status. Python okuyucu: 05_custom_message/status_reader.py.
+
+[Ders 05 notları](ders_notlari/05_custom_message.md)
 
 Ana teori ve yan uygulama serisi ayrı takip edilir. Ana teoride sıradaki konu 12 — Launch ve Parameters.
 

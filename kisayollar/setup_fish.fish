@@ -11,4 +11,6 @@ alias --save rpressure (string escape -- "$root/kisayollar/pressure.sh")
 alias --save rdiff (string escape -- "$root/kisayollar/difference.sh")
 alias --save rdualstatus (string escape -- "$root/kisayollar/dual_status.sh")
 alias --save rdiff_echo (string escape -- "$root/kisayollar/difference_echo.sh")
-echo "ROS 2 kisayollari: rnode rbuild rpub rsub rstatus rpull rpressure rdiff rdualstatus rdiff_echo"
+alias --save rmsg (string escape -- "$root/kisayollar/message.sh")
+alias --save rmsgtool (string escape -- "$root/kisayollar/message_tools.sh")
+echo "ROS 2 kisayollari: rnode rbuild rpub rsub rstatus rpull rpressure rdiff rdualstatus rdiff_echo rmsg rmsgtool"
