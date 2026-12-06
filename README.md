@@ -2,7 +2,7 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
-## V0.8 — ROS 2 uygulamalı eğitim altyapısı
+## V0.9 — ROS 2 uygulamalı eğitim altyapısı
 
 CachyOS / Fish, ROS 2 Lyrical (RoboStack/Pixi). İlk deneyler: Node, Python Publisher, C++ Subscriber ve kısayollar. Bu sürüm sanal basınç verisi kullanır; gerçek donanımı sürmez.
 
@@ -98,6 +98,14 @@ Action: /move_distance, tip: vacuum_interfaces/action/MoveDistance. Tamamen sana
 Güncelleme: rpull, source ~/Vakum_ROS2/kisayollar/setup_fish.fish. Yeni derleme gerekmez. rqos pub ve rqos sub ile /qos_test üzerinde sıra numaraları gönderilir. rqos info uçların QoS profillerini, rqos rmw aktif RMW kimliğini gösterir.
 
 Reliability uyumu, Volatile/Transient Local ve Keep Last/Depth deneyleri için [Ders 08 notları](ders_notlari/08_qos.md). Gerçek paket kaybı simüle edilmez; gerçek donanım sürülmez.
+
+## Yan ders 09 — Launch ve Parameters
+
+Güncelleme: rpull, source ~/Vakum_ROS2/kisayollar/setup_fish.fish, rbuild. Yeni vacuum_bringup paketi launch, launch_ros ve ros2launch gerektirir.
+
+Terminal 1: rlaunch. Dört Node tek komutla başlar. Terminal 2: rparam get /pressure_sensor_2 pressure_pa; rparam set /pressure_sensor_2 pressure_pa 3500.0. Varsayılan YAML: src/vacuum_bringup/config/robot.yaml. Çalışma sırasında değiştirilen değerler dosyaya otomatik yazılmaz.
+
+[Ders 09 notları](ders_notlari/09_launch_parameters.md)
 
 Ana teori ve yan uygulama serisi ayrı takip edilir. Ana teoride sıradaki konu 12 — Launch ve Parameters.
 

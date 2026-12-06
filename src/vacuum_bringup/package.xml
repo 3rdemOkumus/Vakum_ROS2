@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>vacuum_bringup</name>
+  <version>0.9.0</version>
+  <description>Launch and parameter laboratory for the virtual vacuum robot</description>
+  <maintainer email="234415686+3rdemOkumus@users.noreply.github.com">Vakum ROS2 maintainers</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>vacuum_cpp</exec_depend>
+  <exec_depend>vacuum_interfaces</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

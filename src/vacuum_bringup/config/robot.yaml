@@ -1,0 +1,9 @@
+/pressure_sensor_1:
+  ros__parameters:
+    pressure_pa: 5000.0
+    publish_hz: 10.0
+
+/pressure_sensor_2:
+  ros__parameters:
+    pressure_pa: 4200.0
+    publish_hz: 10.0
