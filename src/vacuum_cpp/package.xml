@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>vacuum_cpp</name>
-  <version>0.3.1</version>
+  <version>0.4.0</version>
   <description>ROS 2 vacuum pressure education examples</description>
   <maintainer email="234415686+3rdemOkumus@users.noreply.github.com">Vakum ROS2 maintainers</maintainer>
   <license>Apache-2.0</license>

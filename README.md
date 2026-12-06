@@ -2,7 +2,7 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
-## V0.3.1 — ROS 2 uygulamalı eğitim altyapısı
+## V0.4 — ROS 2 uygulamalı eğitim altyapısı
 
 CachyOS / Fish, ROS 2 Lyrical (RoboStack/Pixi). İlk deneyler: Node, Python Publisher, C++ Subscriber ve kısayollar. Bu sürüm sanal basınç verisi kullanır; gerçek donanımı sürmez.
 
@@ -51,6 +51,20 @@ Güncelleme: `rpull`, C++ değiştiyse `rbuild`, sonra ilgili Node'ları yeniden
 - ders_notlari/: Türkçe ders notları
 - build/, install/, log/: yerel olarak oluşur, Git'e eklenmez
 
-Sonraki ders: V0.4 — iki vakum odası ve basınç farkı hesabı.
+## Yan ders 04 — İki vakum odası
+
+Eski rpub/rsub süreçlerini Ctrl+C ile kapat. Güncelle:
+
+```fish
+rpull
+source ~/Vakum_ROS2/kisayollar/setup_fish.fish
+rbuild
+```
+
+Ayrı terminallerde rpressure 1, rpressure 2, rdiff ve rdualstatus. rdiff_echo ile sonucu izle. Varsayılan basınçlar 5000 ve 4200 Pa, fark 800 Pa. İsteğe bağlı örnek: rpressure 2 3500. Bu ders gerçek donanım sürmez ve eski ölçüm zaman aşımını henüz denetlemez.
+
+[Ders 04 notları](ders_notlari/04_dual_vacuum.md)
+
+Ana teori ve yan uygulama serisi ayrı takip edilir. Ana teoride sıradaki konu 12 — Launch ve Parameters.
 
 Bu başlangıç sürümü sohbetimizdeki örneklerden yeniden oluşturulmuştur. E0 üzerindeki yerel dosyaların birebir kopyası değildir. E0'da derleme ve haberleşme testi yapılmalıdır.
