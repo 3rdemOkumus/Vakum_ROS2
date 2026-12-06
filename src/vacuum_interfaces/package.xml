@@ -1,12 +1,13 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>vacuum_interfaces</name>
-  <version>0.5.0</version>
+  <version>0.7.0</version>
   <description>Custom ROS 2 interfaces for vacuum education</description>
   <maintainer email="234415686+3rdemOkumus@users.noreply.github.com">Vakum ROS2 maintainers</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
+  <depend>action_msgs</depend>
   <exec_depend>rosidl_default_runtime</exec_depend>
   <member_of_group>rosidl_interface_packages</member_of_group>
   <export>

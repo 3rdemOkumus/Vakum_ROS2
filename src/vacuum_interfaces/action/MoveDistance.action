@@ -1,0 +1,10 @@
+# Goal: requested virtual travel distance in metres.
+float32 distance_m
+---
+# Result: final virtual travel distance and explanation.
+float32 traveled_m
+string message
+---
+# Feedback: virtual travel distance and progress (0-100).
+float32 traveled_m
+float32 progress_percent

@@ -2,7 +2,7 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
-## V0.6 — ROS 2 uygulamalı eğitim altyapısı
+## V0.7 — ROS 2 uygulamalı eğitim altyapısı
 
 CachyOS / Fish, ROS 2 Lyrical (RoboStack/Pixi). İlk deneyler: Node, Python Publisher, C++ Subscriber ve kısayollar. Bu sürüm sanal basınç verisi kullanır; gerçek donanımı sürmez.
 
@@ -82,6 +82,16 @@ Güncelleme: rpull, source ~/Vakum_ROS2/kisayollar/setup_fish.fish. Bu ders yaln
 Terminal 1: rservice. Terminal 2: rfan on veya rfan off. rservicetool list|show|type ile Service arayüzünü incele. Service adı /fan_enable. Önceki derslerden bağımsız, sanal fan durumunu değiştirir; gerçek donanım sürmez.
 
 [Ders 06 notları](ders_notlari/06_service.md)
+
+## Yan ders 07 — Action
+
+Güncelleme: rpull, source ~/Vakum_ROS2/kisayollar/setup_fish.fish, rbuild. Yeni .action tanımı nedeniyle derleme gerekir.
+
+Terminal 1: raction server. Terminal 2: raction move 20; ardından raction move 20 --cancel-at 50. Terminal 3: raction list, raction info, raction show.
+
+Action: /move_distance, tip: vacuum_interfaces/action/MoveDistance. Tamamen sanal ilerleme sayacı; gerçek motor veya odometri yok.
+
+[Ders 07 notları](ders_notlari/07_action.md)
 
 Ana teori ve yan uygulama serisi ayrı takip edilir. Ana teoride sıradaki konu 12 — Launch ve Parameters.
 
