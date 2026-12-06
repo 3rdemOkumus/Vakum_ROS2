@@ -32,38 +32,70 @@ select_gz() {
     echo "Gazebo ortami: $GZ_SOURCE" >&2
 }
 
+select_bridge() {
+    local dir
+    local -a candidates
+    if [[ -n "${ROS2_BRIDGE_DIR:-}" ]]; then
+        candidates=("$ROS2_BRIDGE_DIR")
+    else
+        candidates=("$PIXI_DIR" "$HOME/ROS2_Egitim" "$GZ_DIR")
+    fi
+    for dir in "${candidates[@]}"; do
+        if [[ -f "$dir/pixi.toml" ]] && pixi run --manifest-path "$dir/pixi.toml" ros2 pkg prefix ros_gz_bridge >/dev/null 2>&1; then
+            BRIDGE_RUN=(pixi run --manifest-path "$dir/pixi.toml")
+            echo "Bridge ortami: $dir" >&2
+            return 0
+        fi
+    done
+    echo "ros_gz_bridge bulunamadi. Kontrol edilen ortamlar:" >&2
+    printf '  %s\n' "${candidates[@]}" >&2
+    echo "rgz install ile ROS2_Robot ortaminda kurulumu deneyebilir veya rgz native-drive kullanabilirsin." >&2
+    return 1
+}
+
 launch_gui() {
     # Apply the previously working CachyOS AMD DRM workaround only to Gazebo.
-    local -a gui_env=(env QT_QPA_PLATFORM=xcb)
-    if [[ -r /usr/lib/libdrm.so.2 && -r /usr/lib/libdrm_amdgpu.so.1 && "${VACUUM_GZ_DRM_PRELOAD:-1}" != 0 ]]; then
+    local mode="${1:-default}"
+    local -a gui_env=(env)
+    if [[ "$mode" == intel || "$mode" == software ]]; then
+        gui_env+=(-u __NV_PRIME_RENDER_OFFLOAD -u __GLX_VENDOR_LIBRARY_NAME -u __VK_LAYER_NV_optimus -u __EGL_VENDOR_LIBRARY_FILENAMES -u LD_PRELOAD)
+    fi
+    gui_env+=(QT_QPA_PLATFORM=xcb)
+    if [[ "$mode" == intel || "$mode" == software ]]; then
+        gui_env+=(DRI_PRIME=0)
+    fi
+    if [[ "$mode" == software ]]; then
+        gui_env+=(LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe)
+    fi
+    if [[ -r /usr/lib/libdrm.so.2 && -r /usr/lib/libdrm_amdgpu.so.1 && "$mode" != software && "${VACUUM_GZ_DRM_PRELOAD:-1}" != 0 ]]; then
         gui_env+=("LD_PRELOAD=/usr/lib/libdrm.so.2 /usr/lib/libdrm_amdgpu.so.1")
     fi
-    exec "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r "$WORLD"
+    exec "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
 }
 
 case "${1:-}" in
     deps)
         select_gz
         "${GZ[@]}" sim --versions
-        if pixi run ros2 pkg prefix ros_gz_bridge; then
-            echo "[OK] ros_gz_bridge"
-        else
-            echo "[EKSIK] ros_gz_bridge; rgz install veya yerel rgz native-drive"
+        if select_bridge; then
+            "${BRIDGE_RUN[@]}" ros2 pkg prefix ros_gz_bridge
         fi
         ;;
     install)
         pixi add ros-lyrical-ros-gz-bridge
         ;;
-    launch|x11|server)
+    launch|x11|intel|software|server)
         select_gz
         case "$1" in
+            intel|software) launch_gui "$1" ;;
             x11) launch_gui ;;
             server) exec "${GZ[@]}" sim -s -r "$WORLD" ;;
             *) launch_gui ;;
         esac
         ;;
     bridge)
-        exec pixi run ros2 run ros_gz_bridge parameter_bridge \
+        select_bridge
+        exec "${BRIDGE_RUN[@]}" ros2 run ros_gz_bridge parameter_bridge \
           '/vacuum_sim/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist' \
           '/vacuum_sim/odom@nav_msgs/msg/Odometry[gz.msgs.Odometry' \
           '/vacuum_sim/camera_angle@std_msgs/msg/Float64]gz.msgs.Double' \
@@ -108,5 +140,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|server|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac
