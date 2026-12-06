@@ -1,0 +1,20 @@
+# ROS 2 generated files
+/build/
+/install/
+/log/
+# Python and environments
+__pycache__/
+*.py[cod]
+.pixi/
+.venv/
+# Editors
+.vscode/
+.idea/
+*.swp
+*.tmp
+*~
+# Private configuration
+.env
+.env.*
+*.key
+*.pem
