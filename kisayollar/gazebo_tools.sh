@@ -2,6 +2,13 @@
 set -e
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 WORLD="$WS/11_gazebo/vacuum_lab.sdf"
+# CAD experiment uses the same ROS/Gazebo topics, but a separate world.
+case "${1:-}" in
+    cad|cad-software|cad-server)
+        WORLD="$WS/12_cad_gazebo/cad_lab.sdf"
+        export GZ_SIM_RESOURCE_PATH="$WS/src${GZ_SIM_RESOURCE_PATH:+:$GZ_SIM_RESOURCE_PATH}"
+        ;;
+esac
 # Isolate this educational simulator from other Gazebo worlds.
 export GZ_PARTITION="${VACUUM_GZ_PARTITION:-vacuum_ros2_${USER:-user}}"
 
@@ -84,10 +91,12 @@ case "${1:-}" in
     install)
         pixi add ros-lyrical-ros-gz-bridge
         ;;
-    launch|x11|intel|software|server)
+    launch|x11|intel|software|server|cad|cad-software|cad-server)
         select_gz
         case "$1" in
             intel|software) launch_gui "$1" ;;
+            cad-software) launch_gui software ;;
+            cad-server) exec "${GZ[@]}" sim -s -r "$WORLD" ;;
             x11) launch_gui ;;
             server) exec "${GZ[@]}" sim -s -r "$WORLD" ;;
             *) launch_gui ;;
@@ -140,5 +149,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac
