@@ -147,3 +147,19 @@ Güncelleme ve başlatma: `rpull`, `rgz cad`. Eksik Python bağımlılığı iç
 `rgz vacuum front 2500`, `rgz vacuum rear 5000`, `rgz vacuum both 0`.
 
 [CAD simülasyonu, deney adımları ve teknik açıklama](12_cad_gazebo/README.md)
+
+## Otonom tırmanış deneyi — V0.14
+
+Mevcut CAD montajımı koruyarak 0°, 30°, 60° ve 90° yüzeylerden oluşan sürekli
+bir parkurda çift vakum odasının ve arka tahrik millerinin yeterliliğini
+incelemek için ayrı bir Gazebo fizik deneyi oluşturdum. Eşdeğer yuvarlanma
+teması, tork sınırlı tahrik, yüzeye bağlı vakum kuvveti ve ROS 2 durum makinesi
+kullanıyorum. Dik yüzeyde bekleyip aynı parkur üzerinden geri dönerek tur
+tamamlanıyor; basınç kaybı ve ilerleyememe durumlarında hareket kesiliyor.
+
+Güncelleme: `rpull`. Terminal 1: `rgz climb`; Terminal 2: `rgz climb-bridge`;
+Terminal 3: `rgz climb-auto --cycles 1`. Gerekirse `rgz climb-deps`.
+Teorik kontrol: `rgz climb-check`. Sürekli çevrim için `rgz climb-auto`.
+Çevrimdışı testler geçti; gerçek Gazebo tırmanışının başarısı henüz ölçülmedi.
+
+[Otonom tırmanış: hesaplar, varsayımlar, çalışma ve deney kriterleri](13_autonomous_climb/README.md)

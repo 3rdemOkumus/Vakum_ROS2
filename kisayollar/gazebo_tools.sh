@@ -148,6 +148,44 @@ case "${1:-}" in
             *) launch_gui ;;
         esac
         ;;
+    climb|climb-software|climb-server)
+        select_gz
+        CLIMB_DIR="$WS/13_autonomous_climb"
+        export GZ_SIM_RESOURCE_PATH="$WS/src${GZ_SIM_RESOURCE_PATH:+:$GZ_SIM_RESOURCE_PATH}"
+        export GZ_SIM_SYSTEM_PLUGIN_PATH="$CLIMB_DIR${GZ_SIM_SYSTEM_PLUGIN_PATH:+:$GZ_SIM_SYSTEM_PLUGIN_PATH}"
+        export PYTHONPATH="$CLIMB_DIR${PYTHONPATH:+:$PYTHONPATH}"
+        if ! "${GZ_RUN[@]}" python -c 'from gz.sim import Joint, Link, Model; from gz.math import Vector3d; from gz.transport import Node; from gz.msgs.stringmsg_pb2 import StringMsg'; then
+            echo 'Gazebo Python API eksik. Once rgz climb-deps.' >&2
+            exit 1
+        fi
+        "${GZ_RUN[@]}" python "$CLIMB_DIR/generate.py"
+        WORLD="$CLIMB_DIR/.runtime/climb.sdf"
+        case "$1" in
+            climb-server) exec "${GZ[@]}" sim -s -r -v 4 "$WORLD" ;;
+            climb-software) launch_gui software ;;
+            *) launch_gui ;;
+        esac
+        ;;
+    climb-deps)
+        select_gz
+        if [[ "$GZ_SOURCE" == "system PATH" ]]; then
+            echo "Sistem Gazebo icin Sim 10 Python sistem ve Transport 15 baglarini kur." >&2
+            exit 1
+        fi
+        pixi add --manifest-path "$GZ_SOURCE/pixi.toml" 'gz-sim-python=10.*' 'gz-transport-python=15.*'
+        ;;
+    climb-bridge)
+        select_bridge
+        exec "${BRIDGE_RUN[@]}" ros2 run ros_gz_bridge parameter_bridge \
+            '/climb/state@std_msgs/msg/String[gz.msgs.StringMsg' \
+            '/climb/command@std_msgs/msg/String]gz.msgs.StringMsg'
+        ;;
+    climb-auto)
+        exec pixi run python "$WS/13_autonomous_climb/ros_auto.py" "${@:2}"
+        ;;
+    climb-check)
+        exec python "$WS/13_autonomous_climb/physics.py"
+        ;;
     cad-deps)
         select_gz
         if [[ "$GZ_SOURCE" == "system PATH" ]]; then
@@ -224,5 +262,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--fault front|rear]|climb-check|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac
