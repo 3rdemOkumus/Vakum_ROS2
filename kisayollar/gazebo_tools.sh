@@ -5,15 +5,40 @@ WORLD="$WS/11_gazebo/vacuum_lab.sdf"
 # Isolate this educational simulator from other Gazebo worlds.
 export GZ_PARTITION="${VACUUM_GZ_PARTITION:-vacuum_ros2_${USER:-user}}"
 
+# Gazebo Jetty and ROS 2 Lyrical were installed as separate Pixi projects.
+GZ_DIR="${ROS2_GAZEBO_DIR:-$HOME/Gazebo_Jetty_Test}"
+
 select_gz() {
-    if pixi run bash -c 'command -v gz >/dev/null && gz sim --versions >/dev/null 2>&1'; then
-        GZ=(pixi run gz)
+    if [[ -f "$GZ_DIR/pixi.toml" ]] && pixi run --manifest-path "$GZ_DIR/pixi.toml" gz sim --versions >/dev/null 2>&1; then
+        GZ_RUN=(pixi run --manifest-path "$GZ_DIR/pixi.toml")
+        GZ_SOURCE="$GZ_DIR"
+    elif pixi run gz sim --versions >/dev/null 2>&1; then
+        GZ_RUN=(pixi run)
+        GZ_SOURCE="$PIXI_DIR"
     elif command -v gz >/dev/null && gz sim --versions >/dev/null 2>&1; then
-        GZ=(gz)
+        GZ_RUN=()
+        GZ_SOURCE="system PATH"
     else
-        echo "Gazebo Sim bulunamadi. Mevcut gz kurulumunu kontrol et." >&2
+        echo "Gazebo Sim bulunamadi. Kontrol edilen ortamlar:" >&2
+        printf '  %s\n' "$GZ_DIR" "$PIXI_DIR" "system PATH" >&2
+        if [[ -f "$GZ_DIR/pixi.toml" ]]; then
+            pixi run --manifest-path "$GZ_DIR/pixi.toml" gz sim --versions || true
+        else
+            echo "Pixi manifesti yok: $GZ_DIR/pixi.toml" >&2
+        fi
         return 1
     fi
+    GZ=("${GZ_RUN[@]}" gz)
+    echo "Gazebo ortami: $GZ_SOURCE" >&2
+}
+
+launch_gui() {
+    # Apply the previously working CachyOS AMD DRM workaround only to Gazebo.
+    local -a gui_env=(env QT_QPA_PLATFORM=xcb)
+    if [[ -r /usr/lib/libdrm.so.2 && -r /usr/lib/libdrm_amdgpu.so.1 && "${VACUUM_GZ_DRM_PRELOAD:-1}" != 0 ]]; then
+        gui_env+=("LD_PRELOAD=/usr/lib/libdrm.so.2 /usr/lib/libdrm_amdgpu.so.1")
+    fi
+    exec "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r "$WORLD"
 }
 
 case "${1:-}" in
@@ -32,9 +57,9 @@ case "${1:-}" in
     launch|x11|server)
         select_gz
         case "$1" in
-            x11) export QT_QPA_PLATFORM=xcb; exec "${GZ[@]}" sim -r "$WORLD" ;;
+            x11) launch_gui ;;
             server) exec "${GZ[@]}" sim -s -r "$WORLD" ;;
-            *) exec "${GZ[@]}" sim -r "$WORLD" ;;
+            *) launch_gui ;;
         esac
         ;;
     bridge)

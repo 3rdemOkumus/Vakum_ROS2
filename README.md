@@ -2,7 +2,7 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
-## V0.11 — ROS 2 uygulamalı eğitim altyapısı
+## V0.11.1 — ROS 2 uygulamalı eğitim altyapısı
 
 CachyOS / Fish, ROS 2 Lyrical (RoboStack/Pixi). İlk deneyler: Node, Python Publisher, C++ Subscriber ve kısayollar. Bu sürüm sanal basınç verisi kullanır; gerçek donanımı sürmez.
 
@@ -119,7 +119,7 @@ V0.10.1: dört döner tekerlek, kamera ve ideal diferansiyel sürüş. rmodel dr
 
 ## Yan ders 11 — Gazebo
 
-RViz alternatifidir. rpull, source ~/Vakum_ROS2/kisayollar/setup_fish.fish, rgz deps. Terminal 1: rgz launch; Terminal 2: rgz bridge; Terminal 3: rgz drive 0.1 0.0. Bridge yoksa rgz install veya rgz native-drive 0.1 0.0 (ROS olmadan test). Yeni derleme gerekmez. SDF dünyası 11_gazebo/vacuum_lab.sdf. Dört fiziksel tekerlek, hareketli kamera, görsel paletler. Gerçek vakum fiziği yoktur.
+Gazebo varsayılan olarak ~/Gazebo_Jetty_Test Pixi ortamından, ROS 2 ve bridge ~/ROS2_Robot ortamından çalışır. rgz launch önceki XCB/AMD DRM ayarlarını uygular. Farklı Gazebo dizini için ROS2_GAZEBO_DIR kullan. RViz alternatifidir. rpull, source ~/Vakum_ROS2/kisayollar/setup_fish.fish, rgz deps. Terminal 1: rgz launch; Terminal 2: rgz bridge; Terminal 3: rgz drive 0.1 0.0. Bridge yoksa rgz install veya rgz native-drive 0.1 0.0 (ROS olmadan test). Yeni derleme gerekmez. SDF dünyası 11_gazebo/vacuum_lab.sdf. Dört fiziksel tekerlek, hareketli kamera, görsel paletler. Gerçek vakum fiziği yoktur.
 
 [Ders 11 notları](ders_notlari/11_gazebo.md)
 
