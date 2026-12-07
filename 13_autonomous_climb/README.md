@@ -9,7 +9,8 @@ dosyalarını ve tüm CAD geometrilerini değiştirmeden yeni bir Gazebo dünyas
 tork sınırlı bir hareket modeli ve ROS 2 otonom kontrol düğümü hazırladım.
 
 Bu çalışmada hareketi yalnızca arka sağ ve arka sol tahrik millerine uyguladım.
-Ön miller 1:1 ideal palet bağlantısını takip eder. Palet pabuçlarının gerçek
+V0.14.1 sürümünde Jetty DART mimic kısıtını desteklemediğinden ön miller
+pasif yuvarlanan kasnaklardır; ideal palet tork aktarımı bu deneyde temsil edilmez. Palet pabuçlarının gerçek
 esnekliği, temas basıncı dağılımı ve deformasyonu bu deneyde modellenmemiştir.
 Dört eşdeğer yuvarlanma teması (38 mm dış yarıçap, 55 mm genişlik) kullanarak
 Gazebo'nun temas kuvvetleriyle tahrik elde ediyorum. V0.13'teki ideal
@@ -27,7 +28,8 @@ aynı yol üzerinden geri iniş → 2 saniye bekleme → yeniden tırmanış.
 - Parkur uzunluğu: 11,58 m; robot merkezinin tek yön hareketi yaklaşık 10,18 m.
 - Hedef hız: 0,045 m/s. İdeal tek tur süresi yaklaşık 7,7 dakika (simülasyon zamanı).
 - Yerçekimi: 9,81 m/s², dünya -Z yönünde. Gazebo fizik adımı 1 ms.
-- Ani köşe yerine teğeti sürekli kavis kullandım. Robotun bütün gövdesini
+- Ani köşe yerine kavis kullandım; DART uyumluluğu için 88 kutu temas
+  yüzeyi (kavislerde en fazla 75 mm) ile yaklaşım yaptım. Robotun bütün gövdesini
   konum komutuyla taşımıyorum, yerçekimini değiştirmiyorum. Vakum yalnızca
   yüzeye normal kuvvet, motor yalnızca eklem torku üretir.
 - Düşen robotu görebilmek için parkurun altında ayrı bir yakalama zemini vardır.
@@ -136,9 +138,11 @@ rgz climb-deps
 
 **Terminal 1 — Gazebo:** `rgz climb`
 
-GUI sorununda `rgz climb-software`; yalnız fizik için `rgz climb-server`.
-Dünya her çalıştırmada mevcut SDF modelinden `.runtime/climb.sdf` ve
-`.runtime/course.obj` olarak üretilir. CAD mesh yolları aynıdır.
+CachyOS grafik sorununda önce `rgz climb-intel` (eski entegre GPU/XCB/DRM
+çözümü); yalnız fizik için `rgz climb-server`.
+Dünya her çalıştırmada mevcut SDF modelinden `.runtime/climb.sdf` olarak
+üretilir. Parkur görseli ve çarpışma geometrisi aynı kutulardır; OBJ kullanılmaz.
+CAD mesh yolları aynıdır.
 Gazebo Jetty / Sim 10, gz-transport 15 ve ilgili Python bağları gerekir.
 
 **Terminal 2 — ROS 2/Gazebo köprüsü:** `rgz climb-bridge`
@@ -188,7 +192,7 @@ python 13_autonomous_climb/test_climb.py
 python 13_autonomous_climb/physics.py
 ```
 
-Sekiz çevrimdışı test: kuvvet bütçesi, parkur geometrisi, CAD link/mesh
+Dokuz çevrimdışı test: DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
 korunumu, otonom durum makinesi, vakum arızası, ilerleyememe, yüzey kaybı,
 dik duvarda kayma. Sentetik veriyle doğrulanan kontrol davranışı gerçek
 Gazebo tırmanışı değildir. Bu sürüm hazırlanırken çalışma ortamında Gazebo
@@ -199,3 +203,18 @@ Nihai deneysel karar için E0 üzerinde CSV ve JSON sonuçlarının oluşması g
 Teknik referanslar: [Gazebo Sim 10 Python API](https://gazebosim.org/api/sim/10/python_interfaces.html),
 [Gazebo Sim 10 sistem eklentileri](https://gazebosim.org/api/sim/10/createsystemplugins.html),
 [ROS-Gazebo bridge](https://github.com/gazebosim/ros_gz/tree/ros2/ros_gz_bridge).
+
+
+### V0.14.1 — E0 başlatma hatası düzeltmesi
+
+E0 üzerinde V0.14'te PythonSystemLoader başarıyla yüklendi. Ancak DART
+parkur OBJ'sinde normal sayısı uyumsuzluğu ve mimic desteği eksikliği
+bildirdi; ODE çarpışma adımında abort oluştu. Parkuru kutu çarpışma
+geometrisine geçirdim, unsupported mimic etiketlerini yalnızca tırmanış
+SDF'sinden kaldırdım. Orijinal CAD modeli ve V0.13 deneyi korunuyor.
+
+Arayüzde Qt/GLX ve EGL/Ogre bağlamı hataları ayrı bir problemdir.
+Eski çalışan entegre GPU/DRM ayarlarını `rgz climb-intel` ile etkinleştiriyorum.
+Önce `rgz climb-server` ile fiziğin açık kaldığını kontrol edip ardından
+Ctrl+C ile kapatarak arayüzü başlatıyorum. Bu düzeltmenin E0 üzerinde
+canlı fizik ve GUI doğrulaması henüz yapılmadı.

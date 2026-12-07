@@ -13,27 +13,42 @@ def add(parent, tag, text=None, **attrs):
     if text is not None: elem.text = str(text)
     return elem
 
-def mesh_path():
-    """Closed collision mesh, top surface normal points toward robot."""
-    path=OUT/'course.obj'
-    lines=['# SI units; tangent-continuous incline sampled at <=25 mm']
-    for p in COURSE:
-        nx,nz=-math.sin(p.theta),math.cos(p.theta)
-        for y,d in [(-WIDTH/2,0),(WIDTH/2,0),(-WIDTH/2,-.10),(WIDTH/2,-.10)]:
-            lines.append(f'v {p.x+d*nx:.8f} {y:.8f} {p.z+d*nz:.8f}')
-    def faces(a,b,c,d):
-        lines.extend([f'f {a} {b} {c}', f'f {a} {c} {d}'])
-    for i in range(len(COURSE)-1):
-        a=4*i+1; b=a+4
-        faces(a,b,b+1,a+1)            # top +normal
-        faces(a+2,a+3,b+3,b+2)        # bottom
-        faces(a,a+2,b+2,b)            # left
-        faces(a+1,b+1,b+3,a+3)        # right
-    faces(1,2,4,3)
-    a=4*(len(COURSE)-1)+1
-    faces(a,a+2,a+3,a+1)
-    path.write_text('\n'.join(lines)+'\n')
-    return path
+def course_segments():
+    """Group straight plateaus, facet curves at <= 75 mm for robust DART collision."""
+    i=0
+    while i < len(COURSE)-1:
+        a=COURSE[i]
+        flat=abs(COURSE[i+1].theta-a.theta)<1e-10
+        j=i+1
+        while j<len(COURSE)-1:
+            next_flat=abs(COURSE[j+1].theta-COURSE[j].theta)<1e-10
+            if next_flat!=flat:
+                break
+            if not flat and COURSE[j+1].s-a.s>.07501:
+                break
+            j+=1
+        yield a, COURSE[j]
+        i=j
+
+def add_course_tiles(link):
+    # Primitive boxes avoid DART's OBJ normal-count failure and invalid mesh AABB.
+    # The visible surface and physical collision use exactly the same shapes.
+    for i,(a,b) in enumerate(course_segments()):
+        dx,dz=b.x-a.x,b.z-a.z
+        length=math.hypot(dx,dz)
+        th=math.atan2(dz,dx)
+        x=(a.x+b.x)/2+.05*math.sin(th)
+        z=(a.z+b.z)/2-.05*math.cos(th)
+        for tag in ('collision','visual'):
+            e=add(link,tag,name=f'tile_{i}_{tag}')
+            add(e,'pose',f'{x:.9f} 0 {z:.9f} 0 {-th:.9f} 0')
+            add(add(add(e,'geometry'),'box'),'size',f'{length+.001:.9f} {WIDTH} .10')
+            if tag=='collision':
+                friction(e)
+            else:
+                mat=add(e,'material')
+                add(mat,'ambient','0.42 0.48 0.55 1')
+                add(mat,'diffuse','0.53 0.60 0.67 1')
 
 def friction(c):
     ode=add(add(add(c,'surface'),'friction'),'ode')
@@ -41,7 +56,6 @@ def friction(c):
 
 def generate():
     OUT.mkdir(exist_ok=True)
-    path=mesh_path()
     source=ET.parse(ROOT/'src/vacuum_cad_description/model.sdf').getroot().find('model')
     assert source is not None
     source.set('name','vacuum_climb')
@@ -61,7 +75,11 @@ def generate():
             limit=joint.find('axis/limit')
             limit.find('effort').text=str(TORQUE)
             limit.find('velocity').text=str(OMEGA)
-            # Preserve the existing 1:1 front/rear mimic; only rear joints get powered.
+            # Jetty's DART engine does not implement mimic constraints.
+            # The front wheel is a passive rolling contact; no front actuator.
+            axis=joint.find('axis')
+            for mimic in axis.findall('mimic'):
+                axis.remove(mimic)
     add(source,'pose',f'0 0 {RADIUS+.001} 0 0 0')
     plugin=add(source,'plugin',filename='gz-sim-python-system-loader-system',name='gz::sim::systems::PythonSystemLoader')
     add(plugin,'module_name','climb_system')
@@ -77,12 +95,7 @@ def generate():
     add(light,'direction','-0.5 -0.3 -1'); add(light,'diffuse','0.9 0.9 0.9 1')
     course=add(world,'model',name='incline_course')
     add(course,'static','true'); link=add(course,'link',name='surface')
-    for tag in ('collision','visual'):
-        elem=add(link,tag,name='course_'+tag)
-        add(add(add(elem,'geometry'),'mesh'),'uri',path.as_uri())
-        if tag=='collision': friction(elem)
-        else:
-            mat=add(elem,'material'); add(mat,'ambient','0.42 0.48 0.55 1'); add(mat,'diffuse','0.53 0.60 0.67 1')
+    add_course_tiles(link)
     # Fall catch floor does not touch the ascending route.
     floor=add(world,'model',name='catch_floor')
     add(floor,'static','true'); add(floor,'pose','0 0 -2 0 0 0')

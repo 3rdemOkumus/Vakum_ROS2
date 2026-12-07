@@ -163,3 +163,9 @@ Teorik kontrol: `rgz climb-check`. Sürekli çevrim için `rgz climb-auto`.
 Çevrimdışı testler geçti; gerçek Gazebo tırmanışının başarısı henüz ölçülmedi.
 
 [Otonom tırmanış: hesaplar, varsayımlar, çalışma ve deney kriterleri](13_autonomous_climb/README.md)
+
+
+V0.14.1: E0 Jetty/DART çökmesi için parkur çarpışmaları OBJ yerine kutu
+geometrileriyle oluşturulur; ön kasnaklar pasiftir (DART mimic desteklemiyor).
+CachyOS için eski entegre GPU ayarlarıyla `rgz climb-intel` eklendi.
+Önce `rgz climb-server` ile fizik motorunu doğrula.

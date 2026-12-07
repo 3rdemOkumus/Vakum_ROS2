@@ -48,6 +48,29 @@ class ClimbTests(unittest.TestCase):
         self.assertEqual(root.findtext("world/gravity"),"0 0 -9.81")
         for j in m.findall("joint[@type='revolute']"):
             self.assertAlmostEqual(float(j.findtext("axis/limit/effort")),TORQUE)
+    def test_dart_compatible_course(self):
+        root=ET.parse(generate()).getroot()
+        course=root.find("world/model[@name='incline_course']/link")
+        collisions=course.findall('collision')
+        visuals=course.findall('visual')
+        self.assertGreater(len(collisions),4)
+        self.assertLess(len(collisions),150)
+        self.assertEqual(len(collisions),len(visuals))
+        self.assertFalse(root.findall(".//mimic"))
+        for c,v in zip(collisions,visuals):
+            self.assertEqual(c.findtext('pose'),v.findtext('pose'))
+            self.assertEqual(c.findtext('geometry/box/size'),v.findtext('geometry/box/size'))
+            self.assertTrue(all(float(x)>0 for x in c.findtext('geometry/box/size').split()))
+            self.assertIsNone(c.find('geometry/mesh'))
+        from generate import course_segments
+        segments=list(course_segments())
+        self.assertEqual(segments[0][0],COURSE[0])
+        self.assertEqual(segments[-1][1],COURSE[-1])
+        for (a,b),(c,d) in zip(segments,segments[1:]):
+            self.assertEqual(b,c)
+            if abs(a.theta-b.theta)>1e-10:
+                self.assertLessEqual(b.s-a.s,.07501)
+
     def test_policy_complete(self):
         p=Policy(1)
         self.assertEqual(p.update(state())["phase"],"ASCEND")

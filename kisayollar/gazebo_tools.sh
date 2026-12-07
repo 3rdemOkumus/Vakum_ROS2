@@ -148,7 +148,7 @@ case "${1:-}" in
             *) launch_gui ;;
         esac
         ;;
-    climb|climb-software|climb-server)
+    climb|climb-intel|climb-software|climb-server)
         select_gz
         CLIMB_DIR="$WS/13_autonomous_climb"
         export GZ_SIM_RESOURCE_PATH="$WS/src${GZ_SIM_RESOURCE_PATH:+:$GZ_SIM_RESOURCE_PATH}"
@@ -162,6 +162,7 @@ case "${1:-}" in
         WORLD="$CLIMB_DIR/.runtime/climb.sdf"
         case "$1" in
             climb-server) exec "${GZ[@]}" sim -s -r -v 4 "$WORLD" ;;
+            climb-intel) unset QT_XCB_GL_INTEGRATION; launch_gui intel ;;
             climb-software) launch_gui software ;;
             *) launch_gui ;;
         esac
@@ -262,5 +263,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--fault front|rear]|climb-check|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb|climb-intel|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--fault front|rear]|climb-check|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac
