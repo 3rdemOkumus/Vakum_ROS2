@@ -74,7 +74,10 @@ def main():
             file.flush()
             node.get_logger().info(f'{policy.phase} | {a["theta"]:.1f}° | s={a["s"]:.2f} m | '
                  f'v={a["v"]:.3f}/{command["v"]:.3f} m/s | P={a["p_front"]:.0f}/{a["p_rear"]:.0f} Pa '
-                 f'(hedef {command["p_front"]:.0f}/{command["p_rear"]:.0f}) | S={a["ratio"]:.2f} | tur={policy.completed} {policy.reason}')
+                 f'(hedef {command["p_front"]:.0f}/{command["p_rear"]:.0f}) | S={a["ratio"]:.2f} | '
+                 f'T={a["torque_left"]:.2f}/{a["torque_right"]:.2f} Nm | '
+                 f'ω={a["omega_left"]:.2f}/{a["omega_right"]:.2f} rad/s | '
+                 f'kayma={a["slip"]:.3f} | WD={a["watchdog"]} | tur={policy.completed} {policy.reason}' )
     subscription=node.create_subscription(String,"/climb/state",receive,10)
     def tick():
         nonlocal command

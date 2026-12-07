@@ -4,6 +4,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from physics import *
 from policy import Policy
+from motor_control import MotorControl
 from generate import generate, ROOT
 
 def state(t=0,s=START,theta=0,ratio=3.,**overrides):
@@ -144,10 +145,34 @@ class ClimbTests(unittest.TestCase):
         self.assertEqual(a["phase"],"FAIL")
         self.assertEqual(a["p_front"],5000)
         self.assertEqual(p.update(state(5,8,80))["p_rear"],0)
+    def test_motor_rolling_surrogate(self):
+        # Analytic rolling surrogate, NOT a Gazebo collision/traction trial.
+        # Ramp 0->90°, allowing gravity feedforward to track the incline.
+        m=MotorControl()
+        v=0.
+        dt=.001
+        for i in range(18000):
+            theta=math.pi/2*min(1,max(0,(i-2000)/10000))
+            drag=12*(.07+.85*math.sin(theta))
+            torque=m.update(.065,v,v/RADIUS,theta,drag,dt)
+            self.assertLessEqual(abs(torque),TORQUE)
+            v+=dt*(2*torque/RADIUS-MASS*G*math.sin(theta)-drag*math.tanh(v/.008))/MASS
+        self.assertAlmostEqual(v,.065,places=3)
+        self.assertEqual(m.update(.065,v,v/RADIUS,theta,drag,dt,False),0.)
+    def test_motor_start_ramp(self):
+        m=MotorControl()
+        first=m.update(.065,0,0,0,.84,.001)
+        self.assertGreater(first,0)
+        self.assertLessEqual(first,MotorControl.SLEW*.001)
+        self.assertLessEqual(m.update(.065,0,OMEGA+.1,0,.84,.001),0.)
     def test_no_progress(self):
         p=Policy()
         p.update(state())
-        self.assertEqual(p.update(state(9))["phase"],"FAIL")
+        c=p.update(state(9))
+        self.assertEqual(c["phase"],"FAIL")
+        self.assertEqual(c["v"],0.)
+        self.assertEqual(c["p_front"],PRESSURE_MIN)
+        self.assertEqual(c["p_rear"],PRESSURE_MIN)
     def test_surface_lost(self):
         p=Policy()
         p.update(state())

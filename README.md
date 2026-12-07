@@ -177,3 +177,9 @@ izdüşümü. Terminal 1: `rgz climb-intel --rtf 2`; Terminal 2:
 `rgz climb-bridge`; Terminal 3: `rgz climb-auto --cycles 1 --speed 0.065`.
 Motor sınırı korunur; simülasyon zaman katsayısı ayrı parametredir.
 14 çevrimdışı test geçti, V0.15 canlı deney sonucu henüz doğrulanmadı.
+
+
+V0.15.1: E0 NO_PROGRESS kaydı üzerine düşük ataletli teker kontrolü
+filtreli gövde hızı PI ve sınırlı tork rampasına geçirildi. Yatay motor
+arızasında gereksiz azami vakum kaldırıldı. Terminalde tork, açısal hız,
+kayma, watchdog bilgisi var. 16 çevrimdışı test; canlı tekrar gerekli.

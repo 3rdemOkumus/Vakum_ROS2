@@ -88,7 +88,11 @@ class Policy:
             direction = 1 if self.phase=="ASCEND" else -1
             if direction*(s-old)>=.04: self.progress=(s,t)
             elif t-stamp > 8: self.stop("NO_PROGRESS")
-        if self.phase=="FAIL" or self.bad_since is not None:
+        # An unrelated motor stall on flat ground is not a vacuum fault.
+        # Keep maximum suction on a slope or inadequate adhesion, never
+        # increase drag unnecessarily after a horizontal NO_PROGRESS.
+        if self.bad_since is not None or (self.phase=="FAIL" and
+                (theta>=math.radians(10) or self.reason in ("INSUFFICIENT_ADHESION","SURFACE_LOST"))):
             p1=p2=PRESSURE
         if self.fault and a["theta"]>=85: self.fault_active = True
         if self.fault=="rear" and self.fault_active:

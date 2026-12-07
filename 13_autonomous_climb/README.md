@@ -1,4 +1,4 @@
-# V0.15 — Otonom eğimli yüzey ve vakum deneyi
+# V0.15.1 — Otonom eğimli yüzey ve vakum deneyi
 
 ## Amacım
 
@@ -235,7 +235,7 @@ python 13_autonomous_climb/test_climb.py
 python 13_autonomous_climb/physics.py
 ```
 
-14 çevrimdışı test: adaptif basınç, pasif palet torku, yön kontrolü, gerçek zaman hedefi, analitik izdüşüm, DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
+16 çevrimdışı test: gövde hızı/tork rampası, adaptif basınç, pasif palet torku, yön kontrolü, gerçek zaman hedefi, analitik izdüşüm, DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
 korunumu, otonom durum makinesi, vakum arızası, ilerleyememe, yüzey kaybı,
 dik duvarda kayma. Sentetik veriyle doğrulanan kontrol davranışı gerçek
 Gazebo tırmanışı değildir. V0.14.1 E0 üzerinde açıldı ve hareket gözlendi; kullanıcı yavaş ilerleme
@@ -272,3 +272,25 @@ pasif palet aktarımını ekledim ve görsel pabuçları ölçülen dönüşle
 senkronize ettim. Telemetri hedef/gerçek hız ve basıncı, iç aktarım
 torkunu, tahmini kaymayı ve yön hatasını içerir. V0.15 için canlı
 Gazebo sonucu ayrıca kaydedilmelidir.
+
+
+### V0.15.1 — NO_PROGRESS ve tork salınımı
+
+E0 denemesinde robot 0° üzerinde s=0,85 m konumunda kaldı; gövde anlık
+hızı yaklaşık ±0,009 m/s idi ve otonom denetim NO_PROGRESS ile durdu.
+Durduktan sonra 5.000 Pa görülmesi vakum arızası değil, önceki FAIL
+politikasının azami basınç komutuydu. Bu kayıt tek başına ilk duraklamanın
+kesin nedenini ispatlamıyor.
+
+Düşük ataletli (yaklaşık 0,00014 kg m²) kasnakların 1 ms fizik adımında
+önceki 2,8 Nm/(rad/s) hız kazancıyla kararsızlaşabileceğini değerlendirip
+kontrolü filtreli gövde hızı PI döngüsüne geçirdim. Küçük kasnak hız
+sönümleme terimi (0,035), 15 Nm/s motor torku değişim sınırı ve
+aşırı devir koruması ekledim. Motor anma torku ve basınç üst sınırı
+aynıdır. Yatay NO_PROGRESS arızasında 5 kPa zorlanmaz; eğimde güvenlik
+basıncı korunur. NO_PROGRESS denetimi devrede kalır.
+
+Basitleştirilmiş yuvarlanma dinamiği sayısal testinde 0°–90° yumuşak
+geçişte 0,065 m/s hedefi izlenmiştir; bu Gazebo temas deneyi değildir.
+Terminal çıktısına motor torku, kasnak açısal hızı, kayma ve iletişim
+watchdog durumu eklendi. Canlı Gazebo deneyi E0 üzerinde tekrar edilmelidir.

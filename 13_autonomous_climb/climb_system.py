@@ -7,6 +7,7 @@ from gz.sim import Model, Link, Joint
 from gz.math import Vector3d
 from gz.transport import Node
 from gz.msgs.stringmsg_pb2 import StringMsg
+from motor_control import MotorControl
 from physics import (MASS, G, AREA, ETA_NORMAL, PRESSURE, DRAG, TORQUE, OMEGA,
                      RADIUS, PITCH_RADIUS, V_MAX, project, seal_quality, limits, belt_transfer, wheel_targets)
 
@@ -34,7 +35,7 @@ class ClimbSystem:
         self.last = -math.inf
         self.target = [0., 0., 0.]
         self.p = [0., 0.]
-        self.integral = [0., 0.]
+        self.motors = [MotorControl(),MotorControl()]
         self.phase = "WAIT"
         self.last_pub = -math.inf
         self.node = Node()
@@ -64,7 +65,7 @@ class ClimbSystem:
         if dt <= 0:
             return
         if t < self.last_pub:  # a world reset must not preserve motor state
-            self.integral = [0.,0.]
+            for motor in self.motors: motor.reset()
             self.p = [0.,0.]
             self.belt_distance=[0.,0.]
             self.last_pub = -math.inf
@@ -122,7 +123,7 @@ class ClimbSystem:
         if not attached or min(qualities) < .5 or budget["safety_ratio"] < 2.:
             v = 0.
         if not attached:
-            self.integral = [0.,0.]
+            for motor in self.motors: motor.reset()
         yaw=math.atan2(forward.y(),heading)
         targets=wheel_targets(v,pos.y(),yaw)
         torques, rates, transfer = [], [], []
@@ -134,16 +135,9 @@ class ClimbSystem:
                 j.set_force(ecm,[0.]); front.set_force(ecm,[0.])
                 continue
             omega = omega_values[0]
-            target=clamp(targets[i]/RADIUS,-OMEGA,OMEGA)
-            err = target-omega
-            # Feedforward compensates tangential gravity only through motor torque.
-            ff = ((MASS*G*math.sin(theta)+drag_load*math.tanh(v/.008))*RADIUS/2
-                  if attached else 0.)
-            candidate = clamp(self.integral[i]+err*dt,-2.,2.)
-            raw = ff + 2.8*err + 1.4*candidate
-            torque = clamp(raw,-TORQUE,TORQUE) if attached else 0.
-            if abs(raw) <= TORQUE or err*raw < 0:
-                self.integral[i] = candidate
+            # Outer loop follows the measured chassis velocity instead of
+            # driving the tiny wheel inertia with a high-gain wheel PI.
+            torque=self.motors[i].update(targets[i],vt,omega,theta,drag_load,dt,attached)
             # Internal passive belt torque transfers rear drive to front. Equal
             # and opposite torques cancel; there is no independent front motor.
             rp,fp,fv=j.position(ecm),front.position(ecm),front.velocity(ecm)
