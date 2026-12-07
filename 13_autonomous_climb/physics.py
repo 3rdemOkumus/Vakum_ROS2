@@ -19,7 +19,12 @@ V_MAX = OMEGA * PITCH_RADIUS
 DRAG = 12.0               # N total seal drag assumption, opposes movement
 SAFETY = 2.0
 MOTOR_SAFETY = 1.7
-SPEED = .045
+SPEED = .060
+PRESSURE_MIN = 350.0
+PRESSURE_MARGIN = 350.0
+LOOKAHEAD = .30
+BELT_STIFFNESS = 2.0  # Nm/rad equivalent elastic transmission
+BELT_DAMPING = .025 # Nm/(rad/s)
 WIDTH = 1.20
 CURVE_R = 4.0
 START = .85
@@ -57,21 +62,74 @@ def build_course():
 COURSE = build_course()
 GOAL = COURSE[-1].s-.55
 
+def course_spans():
+    """Exact seven analytic sections of the sampled route."""
+    spans=[]
+    start=COURSE[0]
+    curved=None
+    for a,b in zip(COURSE,COURSE[1:]):
+        turn=abs(b.theta-a.theta)>1e-10
+        if curved is not None and turn!=curved:
+            spans.append((start,a,curved))
+            start=a
+        curved=turn
+    spans.append((start,COURSE[-1],curved))
+    return tuple(spans)
+
+SPANS=course_spans()
+
+def theta_at_s(s):
+    for a,b,_ in SPANS:
+        if s<=b.s:
+            u=max(0.,min(1.,(s-a.s)/(b.s-a.s)))
+            return a.theta+u*(b.theta-a.theta)
+    return SPANS[-1][1].theta
+
 def project(x, y, z):
-    """Nearest finite surface segment; signed distance along outward normal."""
-    best = None
-    for a, b in zip(COURSE, COURSE[1:]):
-        dx,dz = b.x-a.x,b.z-a.z
-        u = max(0.,min(1.,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz)))
-        px,pz = a.x+u*dx,a.z+u*dz
-        dist2 = (x-px)**2+(z-pz)**2
-        if best is None or dist2 < best[0]:
-            th = a.theta+u*(b.theta-a.theta)
-            gap = -(x-px)*math.sin(th)+(z-pz)*math.cos(th)
-            edge = (x-px)*math.cos(th)+(z-pz)*math.sin(th)
-            best = (dist2,a.s+u*(b.s-a.s),th,gap,edge)
-    _,s,theta,gap,edge = best
-    return s,theta,gap,abs(y) <= WIDTH/2-.11 and abs(edge) < .03
+    """Exact line/arc projection, 7 spans instead of ~464 scans per chamber."""
+    best=None
+    for a,b,curved in SPANS:
+        if curved:
+            cx=a.x-CURVE_R*math.sin(a.theta)
+            cz=a.z+CURVE_R*math.cos(a.theta)
+            angle=math.atan2(x-cx,cz-z)
+            th=max(a.theta,min(b.theta,angle))
+            # atan2 branch cut / opposite side: test both endpoints too.
+            candidates=[(a.x,a.z,a.theta,a.s),(b.x,b.z,b.theta,b.s),
+                        (cx+CURVE_R*math.sin(th),cz-CURVE_R*math.cos(th),
+                         th,a.s+CURVE_R*(th-a.theta))]
+        else:
+            u=max(0.,min(b.s-a.s,(x-a.x)*math.cos(a.theta)+(z-a.z)*math.sin(a.theta)))
+            candidates=[(a.x+u*math.cos(a.theta),a.z+u*math.sin(a.theta),a.theta,a.s+u)]
+        for px,pz,th,s in candidates:
+            dist2=(x-px)**2+(z-pz)**2
+            if best is None or dist2<best[0]:
+                gap=-(x-px)*math.sin(th)+(z-pz)*math.cos(th)
+                edge=(x-px)*math.cos(th)+(z-pz)*math.sin(th)
+                best=(dist2,s,th,gap,edge)
+    _,s,theta,gap,edge=best
+    return s,theta,gap,abs(y)<=WIDTH/2-.11 and abs(edge)<.03
+
+def wheel_targets(speed, lateral, yaw):
+    """Small lateral/yaw feedback, with per-side physical speed bounds."""
+    if abs(speed)<1e-6:
+        return 0.,0.
+    turn=-1.0*math.copysign(1.,speed)*lateral-1.2*yaw
+    turn=max(-.12,min(.12,turn))
+    half_track=.1735
+    return tuple(max(-V_MAX,min(V_MAX,v)) for v in
+                 (speed-half_track*turn,speed+half_track*turn))
+
+def belt_transfer(rear_angle, front_angle, rear_omega, front_omega):
+    """Passive internal transmission: +T front, -T rear; no extra motor."""
+    error=math.remainder(rear_angle-front_angle,2*math.pi)
+    tau=BELT_STIFFNESS*error+BELT_DAMPING*(rear_omega-front_omega)
+    return max(-TORQUE,min(TORQUE,tau))
+
+def pressure_targets(theta, q_front=1., q_rear=1., floor=PRESSURE_MIN, margin=PRESSURE_MARGIN):
+    """Per-chamber demand, compensating modeled seal quality twice."""
+    baseline=max(floor,limits(theta,0.,0.)["pressure_required"]+margin)
+    return tuple(min(PRESSURE,baseline/max(.01,min(1.,q)**2)) for q in (q_front,q_rear))
 
 def seal_quality(gap, aligned, inside):
     """Idealized compliant seal: 0–10 mm full, 25 mm release, 15° cutoff."""

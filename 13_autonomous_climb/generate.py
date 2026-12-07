@@ -2,6 +2,7 @@
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import math
+import argparse
 from physics import COURSE, WIDTH, RADIUS, MU, TORQUE, OMEGA, START
 
 HERE = Path(__file__).resolve().parent
@@ -54,7 +55,9 @@ def friction(c):
     ode=add(add(add(c,'surface'),'friction'),'ode')
     add(ode,'mu',MU); add(ode,'mu2',MU)
 
-def generate():
+def generate(rtf=1.):
+    if not math.isfinite(rtf) or not .1 <= rtf <= 5.:
+        raise ValueError("rtf must be between 0.1 and 5")
     OUT.mkdir(exist_ok=True)
     source=ET.parse(ROOT/'src/vacuum_cad_description/model.sdf').getroot().find('model')
     assert source is not None
@@ -73,10 +76,10 @@ def generate():
     for joint in source.findall('joint'):
         if joint.get('type')=='revolute':
             limit=joint.find('axis/limit')
-            limit.find('effort').text=str(TORQUE)
+            limit.find('effort').text=str(2*TORQUE if "_rear_" in joint.get("name") else TORQUE)
             limit.find('velocity').text=str(OMEGA)
             # Jetty's DART engine does not implement mimic constraints.
-            # The front wheel is a passive rolling contact; no front actuator.
+            # A passive elastic transmission in climb_system replaces mimic.
             axis=joint.find('axis')
             for mimic in axis.findall('mimic'):
                 axis.remove(mimic)
@@ -87,7 +90,7 @@ def generate():
     world=add(root,'world',name='vacuum_climb_course')
     add(world,'gravity','0 0 -9.81')
     phy=add(world,'physics',name='step',type='ignored')
-    add(phy,'max_step_size',.001); add(phy,'real_time_factor',1)
+    add(phy,'max_step_size',.001); add(phy,'real_time_factor',rtf)
     for system,name in [('physics','Physics'),('user-commands','UserCommands'),('scene-broadcaster','SceneBroadcaster')]:
         add(world,'plugin',filename=f'gz-sim-{system}-system',name=f'gz::sim::systems::{name}')
     scene=add(world,'scene'); add(scene,'ambient','0.65 0.65 0.65 1'); add(scene,'background','0.75 0.82 0.88 1')
@@ -108,4 +111,8 @@ def generate():
     ET.ElementTree(root).write(output,encoding='utf-8',xml_declaration=True)
     return output
 
-if __name__=='__main__': print(generate())
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--rtf',type=float,default=1.)
+    args=parser.parse_args()
+    print(generate(args.rtf))

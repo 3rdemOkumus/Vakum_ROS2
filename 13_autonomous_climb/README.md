@@ -1,4 +1,4 @@
-# V0.14 — Otonom eğimli yüzey ve vakum deneyi
+# V0.15 — Otonom eğimli yüzey ve vakum deneyi
 
 ## Amacım
 
@@ -8,15 +8,17 @@ oluşturduğum montajın eğimli yüzeylerde ve dik duvarda ilerleyip ilerleyeme
 dosyalarını ve tüm CAD geometrilerini değiştirmeden yeni bir Gazebo dünyası,
 tork sınırlı bir hareket modeli ve ROS 2 otonom kontrol düğümü hazırladım.
 
-Bu çalışmada hareketi yalnızca arka sağ ve arka sol tahrik millerine uyguladım.
-V0.14.1 sürümünde Jetty DART mimic kısıtını desteklemediğinden ön miller
-pasif yuvarlanan kasnaklardır; ideal palet tork aktarımı bu deneyde temsil edilmez. Palet pabuçlarının gerçek
-esnekliği, temas basıncı dağılımı ve deformasyonu bu deneyde modellenmemiştir.
-Dört eşdeğer yuvarlanma teması (38 mm dış yarıçap, 55 mm genişlik) kullanarak
-Gazebo'nun temas kuvvetleriyle tahrik elde ediyorum. V0.13'teki ideal
-TrackController hız komutu bu deneyde kullanılmaz; bu modelde görsel palet
-mesh'i sabittir, kasnaklar döner. Amacım tork ve yüzey tutunma sınırlarını
-incelemektir; orijinal URDF ve yatay deney aynen durmaktadır.
+Bu çalışmada motor torkunu yalnızca arka sağ ve arka sol tahrik millerine
+uyguladım. V0.15'te ön kasnaklar, DART'ın desteklemediği mimic kısıtı yerine
+pasif, elastik palet aktarımı ile arka kasnaklardan tork alır. Her tarafta
+ön kasnağa uygulanan iç aktarım torkunun eşiti ve tersi arka kasnağa
+uygulanır; ikinci motor veya ilave dış çekiş kuvveti yoktur. Dört eşdeğer
+yuvarlanma teması (38 mm dış yarıçap, 55 mm genişlik) kullanıyorum.
+
+Her paletin 44 görsel pabucunu arka kasnağın ölçülen dönüşünden
+hareket ettiriyorum. Pabuçlar çarpışma geometrisi değildir. Paletin gerçek
+esnekliği, temas kuvveti dağılımı ve ayrı ayrı pabuçların fiziksel teması
+henüz modellenmiyor. Orijinal CAD URDF/SDF ve yatay V0.13 deneyi korunuyor.
 
 ## Deney parkuru
 
@@ -26,7 +28,8 @@ aynı yol üzerinden geri iniş → 2 saniye bekleme → yeniden tırmanış.
 
 - Yüzey genişliği: 1,20 m; kavis yarıçapı: 4 m; yüzey örnek aralığı ≤25 mm.
 - Parkur uzunluğu: 11,58 m; robot merkezinin tek yön hareketi yaklaşık 10,18 m.
-- Hedef hız: 0,045 m/s. İdeal tek tur süresi yaklaşık 7,7 dakika (simülasyon zamanı).
+- Varsayılan hedef hız: 0,060 m/s (6 cm/s). İdeal tek tur yaklaşık 5,8 dakika
+  simülasyon zamanıdır; `--rtf 2` veya `--rtf 3` ile bilgisayar izin verdiği ölçüde hızlandırılır.
 - Yerçekimi: 9,81 m/s², dünya -Z yönünde. Gazebo fizik adımı 1 ms.
 - Ani köşe yerine kavis kullandım; DART uyumluluğu için 88 kutu temas
   yüzeyi (kavislerde en fazla 75 mm) ile yaklaşım yaptım. Robotun bütün gövdesini
@@ -54,7 +57,7 @@ katsayısı ve conta direncini deneysel varsayım olarak kullandım.
 | Hatveye göre teorik hız sınırı | 0,0676 m/s |
 | Fan | 2 × Wonsmart WS7040AL-24-V200 |
 | Her odanın etkin alanı | 0,04 m² (200 × 200 mm) |
-| Hedef bağıl basınç farkı | 5.000 Pa/oda |
+| İzin verilen üst bağıl basınç farkı | 5.000 Pa/oda |
 | İdeal / etkin normal kuvvet (oda başına) | 200 / 140 N |
 | Normal kuvvet aktarım katsayısı (varsayım) | 0,70 |
 | Sürtünme katsayısı (varsayım, ölçülmedi) | 0,60 |
@@ -66,6 +69,31 @@ Fan için 5 kPa tasarım referansını kullandım. Yaklaşık 6 kPa azami statik
 basınç, akış varken garanti edilen basınç değildir. Fan debi-basınç eğrisi,
 kaçak, hava hacmi, PWM ve akım modeli ölçülerek sonraki sürümde eklenmelidir.
 6,069 kg değeri gerçek tartım değil, mevcut CAD modelinin tahmini kütlesidir.
+
+### Otomatik basınç hedefi — V0.15
+
+Önceki sürümde iki odayı her eğimde 5.000 Pa'ya çalıştırıyordum. Bu
+sürümde gereksiz basma kuvvetini ve conta direncini azaltmak için
+eğim, bir sonraki 0,30 m'lik parkur eğimi ve her odanın conta
+kalitesine göre basınç hedefi hesaplıyorum.
+
+    P_i = clamp(max(P_min, P_gerekli + 350 Pa) / q_i², 0, 5000 Pa)
+
+Tam sızdırmazlık ve nominal parametrelerle plato üzerindeki hedefler:
+
+| Eğim | Her oda hedefi |
+|---:|---:|
+| 0° | 350 Pa |
+| 30° | 1.915 Pa |
+| 60° | 3.602 Pa |
+| 90° | 4.608 Pa |
+
+Hedefler kademeli değil sürekli hesaplanır. Yükselişte önceden basınç
+arttırılır; inişte eğim azaldıkça düşürülür. S < 2 durumunda hareket
+kesilir ve sağlıklı odalar azami referansa çıkar. Gerçek uygulanan
+normal kuvvet ve basınç Gazebo telemetrisinden takip edilir. Conta
+direncini toplam etkin vakumla orantılı azalttım; emniyet hesabında
+yine azami 12 N kullandım. Gerçek conta sürtünmesi deneyle ölçülmelidir.
 
 ### Kuvvet dengesi
 
@@ -103,9 +131,16 @@ ayrıca gözlenmelidir. Üretim veya gerçek dik yüzeye çıkma onayı değildi
   azalan, 25 mm üzeri veya 15° hizalama hatasında sıfır etki kullanılır.
   Basınç oluşumu 0,4 s, kayıp 0,15 s birinci derece zaman sabitiyle temsil edilir.
   Boşlukta etkili emiş kuvveti sıfırdır. Bu geometrik conta modeli CFD değildir.
-- Yalnızca arka iki eklem Gazebo Joint.set_force ile sürülür. PI hız kontrolü,
-  yerçekimi torku önbeslemesi ve ±3,332 Nm sınırı bulunur. Conta direnci
-  gerçek hareket yönünün tersine uygulanır. Komut zaman aşımı 1,5 s.
+- Her arka motorun PI torku ±3,332 Nm ile sınırlanır; yerçekimi ve conta
+  direnci önbeslemesi vardır. Pasif palet iç torku ±3,332 Nm ile sınırlı
+  olup ön ekleme +T, arka ekleme -T uygulanır. Arka eklemde toplam
+  motor + reaksiyon komutunun SDF sınırı 6,664 Nm'dir; motorun kendi
+  sınırı değişmemiştir. Yanal konum ve yön hatası iki arka motorun
+  hız hedefleriyle düzeltilir. Komut zaman aşımı 1,5 s.
+- Parkur izdüşümünü yaklaşık 464 kısa parçayı her adımda taramak yerine
+  7 analitik doğru/yay bölümünde hesaplıyorum. Böylece simülasyon
+  işlemci yükünü azaltıyorum. 88 pabuç görseli ölçülen kasnak hareketini
+  izler, fizik döngüsüne ilave temas veya kuvvet eklemez.
 - ROS 2 düğümü `autonomous_climb`, `/climb/state` üzerinden simülasyondaki
   konum, eğim, gövde yönelimi, basınç, kayma tahmini ve motor komut torkunu alır.
   `/climb/command` üzerinden hız ile iki ayrı basınç hedefini gönderir.
@@ -136,7 +171,7 @@ Gazebo Python modülleri eksikse bir kere:
 rgz climb-deps
 ```
 
-**Terminal 1 — Gazebo:** `rgz climb`
+**Terminal 1 — Gazebo:** `rgz climb-intel --rtf 2`
 
 CachyOS grafik sorununda önce `rgz climb-intel` (eski entegre GPU/XCB/DRM
 çözümü); yalnız fizik için `rgz climb-server`.
@@ -153,8 +188,16 @@ gereklidir. ROS 2 Lyrical Pixi ortamı mevcut kısayollardan seçilir.
 **Terminal 3 — otonom kontrol:**
 
 ```bash
-rgz climb-auto --cycles 1
+rgz climb-auto --cycles 1 --speed 0.065
 ```
+
+Hız 0,01–0,0676 m/s arasında motor seçimine göre sınırlandırılmıştır.
+`--pressure-min 350 --pressure-margin 350 --lookahead 0.30`
+varsayılan parametrelerdir. Gerçek zaman katsayısı fiziksel robot
+hızını değiştirmez; yalnız simülasyon saatini hızlandırmayı hedefler.
+Bilgisayar yetişemezse 2× veya 3× gerçekleşmeyebilir.
+Pabuçlar GUI'de marker servisi üzerinden otomatik başlar;
+performans kıyaslaması için `VACUUM_CLIMB_PADS=0` ile kapatılabilir.
 
 Bir tur sonunda DONE / sabit tutunma komutu gönderilir; kontrolü durdurmak
 için Ctrl+C. Sonsuz tur için `rgz climb-auto`. Yeni deneyden önce önceki
@@ -192,11 +235,11 @@ python 13_autonomous_climb/test_climb.py
 python 13_autonomous_climb/physics.py
 ```
 
-Dokuz çevrimdışı test: DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
+14 çevrimdışı test: adaptif basınç, pasif palet torku, yön kontrolü, gerçek zaman hedefi, analitik izdüşüm, DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
 korunumu, otonom durum makinesi, vakum arızası, ilerleyememe, yüzey kaybı,
 dik duvarda kayma. Sentetik veriyle doğrulanan kontrol davranışı gerçek
-Gazebo tırmanışı değildir. Bu sürüm hazırlanırken çalışma ortamında Gazebo
-ve ROS 2 çalıştırıcısı bulunmadığından canlı dinamik test **henüz yapılmadı**.
+Gazebo tırmanışı değildir. V0.14.1 E0 üzerinde açıldı ve hareket gözlendi; kullanıcı yavaş ilerleme
+bildirdi. V0.15 canlı tırmanışı henüz doğrulanmadı.
 Teorik olarak nominal koşullarda 90° için kuvvet bütçesi yeterli görünüyor.
 Nihai deneysel karar için E0 üzerinde CSV ve JSON sonuçlarının oluşması gerekir.
 
@@ -218,3 +261,14 @@ Eski çalışan entegre GPU/DRM ayarlarını `rgz climb-intel` ile etkinleştiri
 Önce `rgz climb-server` ile fiziğin açık kaldığını kontrol edip ardından
 Ctrl+C ile kapatarak arayüzü başlatıyorum. Bu düzeltmenin E0 üzerinde
 canlı fizik ve GUI doğrulaması henüz yapılmadı.
+
+
+### V0.15 — Parametrik otonom kontrol ve hareketli paletler
+
+V0.14.1'in E0'da açılması üzerine düşük eğimde gereksiz vakumu azaltıp
+yüksek eğimde otomatik arttıracak şekilde kontrolü düzenledim. Arka
+motorun seçilmiş fiziksel hız sınırını koruyarak varsayılan hızı artırdım,
+pasif palet aktarımını ekledim ve görsel pabuçları ölçülen dönüşle
+senkronize ettim. Telemetri hedef/gerçek hız ve basıncı, iç aktarım
+torkunu, tahmini kaymayı ve yön hatasını içerir. V0.15 için canlı
+Gazebo sonucu ayrıca kaydedilmelidir.

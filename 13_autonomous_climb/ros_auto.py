@@ -8,18 +8,27 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from std_msgs.msg import String
 from policy import Policy
+from physics import SPEED, V_MAX, PRESSURE, PRESSURE_MIN, PRESSURE_MARGIN, LOOKAHEAD
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cycles",type=int,default=0,help="0: repeat continuously")
     parser.add_argument("--fault",choices=["front","rear"],help="vent selected chamber above 85°")
+    parser.add_argument("--speed",type=float,default=SPEED,help="m/s, bounded by selected motor")
+    parser.add_argument("--pressure-min",type=float,default=PRESSURE_MIN,help="Pa per chamber")
+    parser.add_argument("--pressure-margin",type=float,default=PRESSURE_MARGIN,help="Pa above calculated minimum")
+    parser.add_argument("--lookahead",type=float,default=LOOKAHEAD,help="m of slope preview")
     args=parser.parse_args()
+    if not 0.01<=args.speed<=V_MAX: parser.error(f"speed must be 0.01..{V_MAX:.5f} m/s")
+    if not 0<=args.pressure_min<=PRESSURE: parser.error("pressure-min must be 0..5000 Pa")
+    if not 0<=args.pressure_margin<=PRESSURE: parser.error("pressure-margin must be 0..5000 Pa")
+    if not 0<=args.lookahead<=1.: parser.error("lookahead must be 0..1 m")
     if args.cycles<0: parser.error("--cycles must be nonnegative")
     rclpy.init()
     node=rclpy.create_node("autonomous_climb")
     publisher=node.create_publisher(String,"/climb/command",10)
-    policy=Policy(args.cycles,args.fault)
+    policy=Policy(args.cycles,args.fault,args.speed,args.pressure_min,args.pressure_margin,args.lookahead)
     out=Path(__file__).resolve().parent/"logs"
     out.mkdir(exist_ok=True)
     path=out/time.strftime("climb_%Y%m%d_%H%M%S.csv")
@@ -27,7 +36,7 @@ def main():
     writer=None
     last_state=None
     last_rx=time.monotonic()
-    command=dict(v=0.,p_front=5000.,p_rear=5000.,phase="WAIT")
+    command=dict(v=0.,p_front=args.pressure_min,p_rear=args.pressure_min,phase="WAIT")
     last_print=-1e9
     last_phase=""
     max_slope=0.
@@ -64,7 +73,8 @@ def main():
             last_print=a["t"]; last_phase=policy.phase
             file.flush()
             node.get_logger().info(f'{policy.phase} | {a["theta"]:.1f}° | s={a["s"]:.2f} m | '
-                 f'P={a["p_front"]:.0f}/{a["p_rear"]:.0f} Pa | S={a["ratio"]:.2f} | tur={policy.completed} {policy.reason}')
+                 f'v={a["v"]:.3f}/{command["v"]:.3f} m/s | P={a["p_front"]:.0f}/{a["p_rear"]:.0f} Pa '
+                 f'(hedef {command["p_front"]:.0f}/{command["p_rear"]:.0f}) | S={a["ratio"]:.2f} | tur={policy.completed} {policy.reason}')
     subscription=node.create_subscription(String,"/climb/state",receive,10)
     def tick():
         nonlocal command

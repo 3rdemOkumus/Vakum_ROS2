@@ -1,10 +1,17 @@
 """Deterministic autonomous supervisor, independent of ROS/Gazebo bindings."""
-from physics import START, GOAL, SPEED, PRESSURE
+import math
+from physics import (START, GOAL, SPEED, PRESSURE, PRESSURE_MIN, PRESSURE_MARGIN,
+                     LOOKAHEAD, theta_at_s, pressure_targets)
 
 class Policy:
-    def __init__(self, cycles=0, fault=None):
+    def __init__(self, cycles=0, fault=None, speed=SPEED, pressure_min=PRESSURE_MIN,
+                 pressure_margin=PRESSURE_MARGIN, lookahead=LOOKAHEAD):
         self.phase = "PRECHARGE"
         self.cycles = cycles
+        self.speed=speed
+        self.pressure_min=pressure_min
+        self.pressure_margin=pressure_margin
+        self.lookahead=lookahead
         self.completed = 0
         self.fault = fault
         self.fault_active = False
@@ -42,8 +49,16 @@ class Policy:
                     if self.bad_since is None: self.bad_since = t
                     if t-self.bad_since > 1.: self.stop("INSUFFICIENT_ADHESION")
                 else: self.bad_since = None
+        # Feed-forward: use current slope plus upcoming slope, so the chambers
+        # can build pressure before entering a steeper section.
+        theta=max(math.radians(abs(a["theta"])),abs(math.radians(a["body_pitch"])))
+        if self.phase in ("PRECHARGE","ASCEND"):
+            theta=max(theta,theta_at_s(s+self.lookahead))
+        p1,p2=pressure_targets(theta,a["quality_front"],a["quality_rear"],
+                               self.pressure_min,self.pressure_margin)
         if self.phase == "PRECHARGE":
-            if min(a["p_front"],a["p_rear"]) > .95*PRESSURE and a["ratio"] >= 2:
+            if (a["p_front"] >= .85*p1 and a["p_rear"] >= .85*p2
+                    and min(a["quality_front"],a["quality_rear"])>=.5 and a["ratio"] >= 2):
                 self.transition("ASCEND",a)
             elif t-self.since > 12:
                 self.stop("PRECHARGE_TIMEOUT")
@@ -73,13 +88,14 @@ class Policy:
             direction = 1 if self.phase=="ASCEND" else -1
             if direction*(s-old)>=.04: self.progress=(s,t)
             elif t-stamp > 8: self.stop("NO_PROGRESS")
-        p1=p2=PRESSURE
+        if self.phase=="FAIL" or self.bad_since is not None:
+            p1=p2=PRESSURE
         if self.fault and a["theta"]>=85: self.fault_active = True
         if self.fault=="rear" and self.fault_active:
             p2=0.
         if self.fault=="front" and self.fault_active:
             p1=0.
-        v = SPEED if self.phase=="ASCEND" else -SPEED if self.phase=="DESCEND" else 0.
+        v = self.speed if self.phase=="ASCEND" else -self.speed if self.phase=="DESCEND" else 0.
         if self.bad_since is not None: v=0.
         # Terminal faults keep intact chamber(s) evacuated. Do not restart automatically.
         return dict(v=v,p_front=p1,p_rear=p2,phase=self.phase)

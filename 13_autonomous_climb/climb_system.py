@@ -8,7 +8,7 @@ from gz.math import Vector3d
 from gz.transport import Node
 from gz.msgs.stringmsg_pb2 import StringMsg
 from physics import (MASS, G, AREA, ETA_NORMAL, PRESSURE, DRAG, TORQUE, OMEGA,
-                     RADIUS, V_MAX, project, seal_quality, limits)
+                     RADIUS, PITCH_RADIUS, V_MAX, project, seal_quality, limits, belt_transfer, wheel_targets)
 
 
 def clamp(value, low, high):
@@ -24,8 +24,12 @@ class ClimbSystem:
                          for side in ("front", "rear")]
         self.joints = [Joint(model.joint_by_name(ecm, side+"_rear_wheel_joint"))
                        for side in ("left", "right")]
-        for j in self.joints:
+        self.front_joints = [Joint(model.joint_by_name(ecm, side+"_front_wheel_joint"))
+                             for side in ("left", "right")]
+        for j in self.joints+self.front_joints:
             j.enable_velocity_check(ecm)
+            j.enable_position_check(ecm)
+        self.belt_distance=[0.,0.]
         self.lock = threading.Lock()
         self.last = -math.inf
         self.target = [0., 0., 0.]
@@ -62,6 +66,7 @@ class ClimbSystem:
         if t < self.last_pub:  # a world reset must not preserve motor state
             self.integral = [0.,0.]
             self.p = [0.,0.]
+            self.belt_distance=[0.,0.]
             self.last_pub = -math.inf
             with self.lock:
                 self.last = -math.inf
@@ -107,33 +112,46 @@ class ClimbSystem:
         budget = limits(theta,*effective)
         attached = inside and -.01 <= base_gap <= .12 and heading > .8
         # Opposes actual movement, not a force toward the goal.
+        # Seal compression drag increases with actual suction. DRAG remains
+        # the conservative worst case in the safety calculation.
+        drag_load=DRAG*min(1.,sum(effective)/(2*PRESSURE))
         if attached:
-            drag = -DRAG*math.tanh(vt/.008)*max(qualities)
+            drag = -drag_load*math.tanh(vt/.008)*max(qualities)
             self.base.add_world_force(ecm,Vector3d(drag*tx,0,drag*tz))
         # Enforce safety locally as well as in ROS: don't drive on inadequate adhesion.
         if not attached or min(qualities) < .5 or budget["safety_ratio"] < 2.:
             v = 0.
         if not attached:
             self.integral = [0.,0.]
-        target = clamp(v/RADIUS,-OMEGA,OMEGA)
-        torques, rates = [], []
+        yaw=math.atan2(forward.y(),heading)
+        targets=wheel_targets(v,pos.y(),yaw)
+        torques, rates, transfer = [], [], []
         for i,j in enumerate(self.joints):
+            front=self.front_joints[i]
             omega_values = j.velocity(ecm)
             if not omega_values:
-                torques.append(0.); rates.append(0.)
-                j.set_force(ecm,[0.])
+                torques.append(0.); rates.append(0.); transfer.append(0.)
+                j.set_force(ecm,[0.]); front.set_force(ecm,[0.])
                 continue
             omega = omega_values[0]
+            target=clamp(targets[i]/RADIUS,-OMEGA,OMEGA)
             err = target-omega
             # Feedforward compensates tangential gravity only through motor torque.
-            ff = (MASS*G*math.sin(theta)*RADIUS/2) if attached else 0.
+            ff = ((MASS*G*math.sin(theta)+drag_load*math.tanh(v/.008))*RADIUS/2
+                  if attached else 0.)
             candidate = clamp(self.integral[i]+err*dt,-2.,2.)
             raw = ff + 2.8*err + 1.4*candidate
             torque = clamp(raw,-TORQUE,TORQUE) if attached else 0.
             if abs(raw) <= TORQUE or err*raw < 0:
                 self.integral[i] = candidate
-            j.set_force(ecm,[torque])
-            torques.append(torque); rates.append(omega)
+            # Internal passive belt torque transfers rear drive to front. Equal
+            # and opposite torques cancel; there is no independent front motor.
+            rp,fp,fv=j.position(ecm),front.position(ecm),front.velocity(ecm)
+            belt=belt_transfer(rp[0],fp[0],omega,fv[0]) if rp and fp and fv else 0.
+            j.set_force(ecm,[torque-belt])
+            front.set_force(ecm,[belt])
+            self.belt_distance[i]+=omega*PITCH_RADIUS*dt
+            torques.append(torque); rates.append(omega); transfer.append(belt)
         if t-self.last_pub >= .1:
             self.last_pub = t
             msg = StringMsg()
@@ -144,6 +162,9 @@ class ClimbSystem:
                 effective_front=effective[0],effective_rear=effective[1],
                 ratio=budget["safety_ratio"],torque_left=torques[0],
                 torque_right=torques[1],omega_left=rates[0],omega_right=rates[1],
+                belt_left=self.belt_distance[0],belt_right=self.belt_distance[1],
+                belt_torque_left=transfer[0],belt_torque_right=transfer[1],drag_n=drag_load,
+                target_left=targets[0],target_right=targets[1],yaw_error_deg=math.degrees(yaw),
                 slip=(rates[0]+rates[1])/2*RADIUS-vt,attached=attached,
                 watchdog=stale,phase=phase),allow_nan=False)
             self.pub.publish(msg)

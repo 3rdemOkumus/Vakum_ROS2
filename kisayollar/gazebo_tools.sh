@@ -79,9 +79,32 @@ launch_gui() {
     fi
     if [[ "$WORLD" == "$WS/12_cad_gazebo/cad_lab.sdf" ]]; then
         run_cad "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
+    elif [[ "$WORLD" == "$WS/13_autonomous_climb/.runtime/climb.sdf" ]]; then
+        run_climb_gui "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
     else
         exec "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
     fi
+}
+
+# Marker animation is optional and independent from physical torque.
+run_climb_gui() {
+    local pid="" status=0
+    if [[ "${VACUUM_CLIMB_PADS:-1}" != 0 ]]; then
+        "${GZ_RUN[@]}" python "$WS/13_autonomous_climb/climb_pads.py" &
+        pid=$!
+    fi
+    cleanup_climb() {
+        if [[ -n "$pid" ]]; then
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+        fi
+    }
+    trap cleanup_climb EXIT
+    trap 'exit 130' INT TERM
+    "$@" || status=$?
+    cleanup_climb
+    trap - EXIT INT TERM
+    return "$status"
 }
 
 # Synchronize only the rear motor joints and animate pads from native belt odometry.
@@ -158,7 +181,7 @@ case "${1:-}" in
             echo 'Gazebo Python API eksik. Once rgz climb-deps.' >&2
             exit 1
         fi
-        "${GZ_RUN[@]}" python "$CLIMB_DIR/generate.py"
+        "${GZ_RUN[@]}" python "$CLIMB_DIR/generate.py" "${@:2}"
         WORLD="$CLIMB_DIR/.runtime/climb.sdf"
         case "$1" in
             climb-server) exec "${GZ[@]}" sim -s -r -v 4 "$WORLD" ;;
@@ -263,5 +286,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb|climb-intel|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--fault front|rear]|climb-check|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-check|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac

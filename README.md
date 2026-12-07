@@ -169,3 +169,11 @@ V0.14.1: E0 Jetty/DART çökmesi için parkur çarpışmaları OBJ yerine kutu
 geometrileriyle oluşturulur; ön kasnaklar pasiftir (DART mimic desteklemiyor).
 CachyOS için eski entegre GPU ayarlarıyla `rgz climb-intel` eklendi.
 Önce `rgz climb-server` ile fizik motorunu doğrula.
+
+
+V0.15: Eğim bazlı sürekli otomatik vakum hedefi, pasif palet tork aktarımı,
+44+44 hareketli görsel pabuç, yanal/yön kontrolü ve hızlı analitik parkur
+izdüşümü. Terminal 1: `rgz climb-intel --rtf 2`; Terminal 2:
+`rgz climb-bridge`; Terminal 3: `rgz climb-auto --cycles 1 --speed 0.065`.
+Motor sınırı korunur; simülasyon zaman katsayısı ayrı parametredir.
+14 çevrimdışı test geçti, V0.15 canlı deney sonucu henüz doğrulanmadı.

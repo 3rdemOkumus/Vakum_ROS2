@@ -47,7 +47,7 @@ class ClimbTests(unittest.TestCase):
         self.assertEqual(len(m.findall("plugin")),1)
         self.assertEqual(root.findtext("world/gravity"),"0 0 -9.81")
         for j in m.findall("joint[@type='revolute']"):
-            self.assertAlmostEqual(float(j.findtext("axis/limit/effort")),TORQUE)
+            self.assertAlmostEqual(float(j.findtext("axis/limit/effort")),2*TORQUE if "_rear_" in j.get("name") else TORQUE)
     def test_dart_compatible_course(self):
         root=ET.parse(generate()).getroot()
         course=root.find("world/model[@name='incline_course']/link")
@@ -71,6 +71,54 @@ class ClimbTests(unittest.TestCase):
             if abs(a.theta-b.theta)>1e-10:
                 self.assertLessEqual(b.s-a.s,.07501)
 
+    def test_adaptive_pressure(self):
+        targets=[pressure_targets(math.radians(a))[0] for a in (0,30,60,90)]
+        self.assertEqual(targets[0],PRESSURE_MIN)
+        self.assertTrue(all(a<b for a,b in zip(targets,targets[1:])))
+        for deg,p in zip((0,30,60,90),targets):
+            self.assertGreaterEqual(limits(math.radians(deg),p,p)["safety_ratio"],2.)
+            self.assertLessEqual(p,PRESSURE)
+        self.assertGreater(pressure_targets(math.pi/6,.8,1.)[0],targets[1])
+        self.assertEqual(pressure_targets(math.pi/2,.2,1.)[0],PRESSURE)
+        p=Policy(speed=.065)
+        c=p.update(state(p_front=0,p_rear=0))
+        self.assertEqual(c["phase"],"PRECHARGE")
+        self.assertEqual(c["p_front"],PRESSURE_MIN)
+        c=p.update(state(1,p_front=350,p_rear=350))
+        self.assertEqual(c["phase"],"ASCEND")
+        self.assertEqual(c["v"],.065)
+        c=p.update(state(2,4,30))
+        self.assertGreater(c["p_front"],1500)
+    def test_belt_torque(self):
+        self.assertEqual(belt_transfer(0,0,0,0),0.)
+        self.assertGreater(belt_transfer(.1,0,1,0),0.)
+        self.assertLess(belt_transfer(0,.1,0,1),0.)
+        self.assertAlmostEqual(belt_transfer(math.pi,0,20,0),TORQUE)
+        t=belt_transfer(.2,0,2,1)
+        motor=1.5
+        self.assertAlmostEqual((motor-t)+t,motor)
+    def test_steering(self):
+        self.assertEqual(wheel_targets(0,.2,.1),(0.,0.))
+        l,r=wheel_targets(.06,.1,0)
+        self.assertGreater(l,r)
+        self.assertLessEqual(max(abs(l),abs(r)),V_MAX)
+        l,r=wheel_targets(-.06,.1,0)
+        self.assertLess(l,r)
+    def test_rtf(self):
+        r=ET.parse(generate(2.)).getroot()
+        self.assertEqual(float(r.findtext("world/physics/real_time_factor")),2.)
+        with self.assertRaises(ValueError): generate(6.)
+        generate()
+    def test_exact_projection(self):
+        self.assertEqual(len(SPANS),7)
+        for p in COURSE:
+            x=p.x-.005*math.sin(p.theta)
+            z=p.z+.005*math.cos(p.theta)
+            s,theta,gap,inside=project(x,0,z)
+            self.assertAlmostEqual(s,p.s,places=6)
+            self.assertAlmostEqual(theta,p.theta,places=6)
+            self.assertAlmostEqual(gap,.005,places=6)
+            self.assertTrue(inside)
     def test_policy_complete(self):
         p=Policy(1)
         self.assertEqual(p.update(state())["phase"],"ASCEND")
