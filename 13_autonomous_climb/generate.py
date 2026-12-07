@@ -3,6 +3,8 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 import math
 import argparse
+import json
+from battery import Battery
 from physics import COURSE, WIDTH, RADIUS, MU, TORQUE, OMEGA, START
 
 HERE = Path(__file__).resolve().parent
@@ -55,10 +57,12 @@ def friction(c):
     ode=add(add(add(c,'surface'),'friction'),'ode')
     add(ode,'mu',MU); add(ode,'mu2',MU)
 
-def generate(rtf=1.):
+def generate(rtf=1.,battery_ah=6.,soc=100.):
+    Battery(battery_ah,soc)  # validate before writing config
     if not math.isfinite(rtf) or not .1 <= rtf <= 5.:
         raise ValueError("rtf must be between 0.1 and 5")
     OUT.mkdir(exist_ok=True)
+    (OUT/"battery.json").write_text(json.dumps(dict(capacity_ah=battery_ah,soc=soc)))
     source=ET.parse(ROOT/'src/vacuum_cad_description/model.sdf').getroot().find('model')
     assert source is not None
     source.set('name','vacuum_climb')
@@ -114,5 +118,7 @@ def generate(rtf=1.):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--rtf',type=float,default=1.)
+    parser.add_argument("--battery-ah",type=float,default=6.)
+    parser.add_argument("--soc",type=float,default=100.,help="initial SOC percent")
     args=parser.parse_args()
-    print(generate(args.rtf))
+    print(generate(args.rtf,args.battery_ah,args.soc))

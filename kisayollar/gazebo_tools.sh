@@ -207,6 +207,13 @@ case "${1:-}" in
     climb-auto)
         exec pixi run python "$WS/13_autonomous_climb/ros_auto.py" "${@:2}"
         ;;
+    climb-fault)
+        case "${2:-}" in
+            front|rear|both) ;;
+            *) echo "Kullanim: rgz climb-fault front|rear|both" >&2; exit 2 ;;
+        esac
+        exec pixi run ros2 topic pub --once /climb/fault std_msgs/msg/String "{data: '$2'}"
+        ;;
     climb-check)
         exec python "$WS/13_autonomous_climb/physics.py"
         ;;
@@ -286,5 +293,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-check|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac

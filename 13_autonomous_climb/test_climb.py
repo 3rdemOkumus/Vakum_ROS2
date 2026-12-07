@@ -5,6 +5,8 @@ import xml.etree.ElementTree as ET
 from physics import *
 from policy import Policy
 from motor_control import MotorControl
+from mission import Mission
+from battery import Battery, MAX_INPUT_W, return_energy_wh
 from generate import generate, ROOT
 
 def state(t=0,s=START,theta=0,ratio=3.,**overrides):
@@ -202,6 +204,73 @@ class ClimbTests(unittest.TestCase):
         c=q.update(state(3,7.99,60,v=-.04))
         self.assertEqual(c["phase"],"FAIL")
         self.assertEqual(q.reason,"RECOVERY_ROLLBACK")
+    def test_battery_energy(self):
+        b=Battery(6,100)
+        self.assertAlmostEqual(b.capacity_wh,133.2)
+        b.step(3600,(5000,5000),(TORQUE,TORQUE))
+        self.assertTrue(b.empty)
+        self.assertAlmostEqual(b.power_w,MAX_INPUT_W)
+        b=Battery(6,100)
+        b.step(60,(5000,0),(0,0))
+        self.assertLess(b.soc,100.)
+        self.assertAlmostEqual(b.fan_w,67.2)
+        self.assertGreater(return_energy_wh(GOAL),return_energy_wh(START))
+    def test_random_fault(self):
+        a=Mission(fault_mode="random",seed=123)
+        b=Mission(fault_mode="random",seed=123)
+        self.assertIn(a.fault_side,("front","rear"))
+        self.assertAlmostEqual(a.fault_angle,b.fault_angle)
+        self.assertEqual(a.fault_side,b.fault_side)
+        self.assertTrue(35<=a.fault_angle<=85)
+        a.update(state())
+        c=a.update(state(1,7,85))
+        self.assertEqual(c["phase"],"FAULT_HOLD")
+        self.assertEqual(c["p_"+a.fault_side],0)
+    def test_single_chamber_try_and_retreat(self):
+        m=Mission(fault_mode="rear",min_angle=85,max_angle=85)
+        m.update(state())
+        c=m.update(state(1,10.7,85))
+        self.assertEqual(c["phase"],"FAULT_HOLD")
+        self.assertEqual(c["p_rear"],0.)
+        c=m.update(state(2.3,10.7,85,p_rear=0.,effective_rear=0.))
+        self.assertEqual(c["phase"],"DEGRADED")
+        self.assertGreater(c["v"],0.)
+        self.assertEqual(c["p_front"],PRESSURE)
+        m.update(state(3,10.7,85,p_rear=0.,slip=.03))
+        c=m.update(state(3.4,10.7,85,p_rear=0.,slip=.03))
+        self.assertEqual(c["phase"],"RETREAT")
+        self.assertLess(c["v"],0.)
+        c=m.update(state(4,START,0,p_rear=0.))
+        self.assertEqual(c["phase"],"SAFE_RETURN")
+        self.assertEqual(c["v"],0.)
+    def test_double_manual_fault(self):
+        m=Mission()
+        m.update(state())
+        m.inject("both")
+        c=m.update(state(1,4,30))
+        self.assertEqual(c["phase"],"EMERGENCY")
+        self.assertEqual(c["v"],-V_MAX)
+        self.assertEqual(c["p_front"],0.)
+        self.assertEqual(c["p_rear"],0.)
+        c=m.update(state(2,4,30,attached=False))
+        self.assertEqual(c["phase"],"FAIL")
+        self.assertEqual(c["v"],0.)
+        self.assertEqual(m.reason,"SURFACE_LOST")
+    def test_battery_return(self):
+        m=Mission()
+        m.update(state())
+        c=m.update(state(1,4,30,battery_soc=24.,battery_wh=30.))
+        self.assertEqual(c["phase"],"RETREAT")
+        self.assertEqual(m.mission_reason,"BATTERY_RESERVE")
+        c=m.update(state(2,START,0,battery_soc=22.,battery_wh=29.))
+        self.assertEqual(c["phase"],"SAFE_RETURN")
+        self.assertEqual(c["v"],0.)
+    def test_battery_empty(self):
+        m=Mission()
+        c=m.update(state(battery_empty=True))
+        self.assertEqual(c["phase"],"FAIL")
+        self.assertEqual(c["p_front"],0.)
+        self.assertEqual(c["v"],0.)
     def test_no_progress(self):
         p=Policy()
         p.update(state())

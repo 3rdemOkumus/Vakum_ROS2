@@ -189,3 +189,12 @@ V0.15.2: E0'da 60° platosu geçildi, 62,3° kavisinde kayma ve geri yuvarlanma
 görüldü. Yüksek eğimde hız azaltma, basınç payı, kayma geri beslemesi
 ve sınırlı RECOVER durumuyla kontrollü yeniden deneme eklendi.
 19 çevrimdışı test geçti; yeni canlı deney sonucu henüz ölçülmedi.
+
+
+V0.16: Tek oda arızasında sağlam odalı DEGRADED sürüş denemesi, çekiş
+yetersizse güvenli geri dönüş, manuel çift arızada EMERGENCY geri iniş
+girişimi, rastgele arıza + seed ve 6S batarya SOC/Wh/güç modeli.
+`rgz climb-intel --rtf 2 --battery-ah 6 --soc 100`,
+`rgz climb-bridge`, `rgz climb-auto --cycles 1 --fault random`.
+Manuel arıza: `rgz climb-fault front|rear|both`. 25 çevrimdışı test
+geçti; yeni hata senaryolarının canlı doğrulaması gerekli.

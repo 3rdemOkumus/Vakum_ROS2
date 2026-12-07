@@ -3,6 +3,8 @@ import json
 import math
 import threading
 import time
+from pathlib import Path
+from battery import Battery
 from gz.sim import Model, Link, Joint
 from gz.math import Vector3d
 from gz.transport import Node
@@ -34,6 +36,10 @@ class ClimbSystem:
         self.lock = threading.Lock()
         self.last = -math.inf
         self.target = [0., 0., 0.]
+        self.faults=[False,False]
+        config=Path(__file__).resolve().parent/".runtime"/"battery.json"
+        self.battery_config=json.loads(config.read_text()) if config.exists() else {}
+        self.battery=Battery(**self.battery_config)
         self.p = [0., 0.]
         self.motors = [MotorControl(),MotorControl()]
         self.phase = "WAIT"
@@ -56,6 +62,8 @@ class ClimbSystem:
             self.last = time.monotonic()
             self.target = [clamp(v,-V_MAX,V_MAX),clamp(p1,0,PRESSURE),clamp(p2,0,PRESSURE)]
             self.phase = str(data.get("phase","MANUAL"))[:40]
+            self.faults[0]=self.faults[0] or data.get("fault_front") is True
+            self.faults[1]=self.faults[1] or data.get("fault_rear") is True
 
     def pre_update(self, info, ecm):
         if info.paused:
@@ -72,6 +80,8 @@ class ClimbSystem:
             with self.lock:
                 self.last = -math.inf
                 self.target = [0.,0.,0.]
+                self.faults=[False,False]
+            self.battery=Battery(**self.battery_config)
         pose = self.base.world_pose(ecm)
         vel = self.base.world_linear_velocity(ecm)
         if pose is None or vel is None:
@@ -88,6 +98,10 @@ class ClimbSystem:
             v,p1,p2 = self.target
             stale = time.monotonic()-self.last > 1.5
             phase = self.phase
+            faults=tuple(self.faults)
+        if faults[0] or self.battery.empty: p1=0.
+        if faults[1] or self.battery.empty: p2=0.
+        if self.battery.empty: v=0.
         if stale:
             v = 0.  # keep last pressure demand; never vent a hanging robot
         effective, gaps, qualities = [], [], []
@@ -120,8 +134,21 @@ class ClimbSystem:
             drag = -drag_load*math.tanh(vt/.008)*max(qualities)
             self.base.add_world_force(ecm,Vector3d(drag*tx,0,drag*tz))
         # Enforce safety locally as well as in ROS: don't drive on inadequate adhesion.
-        if not attached or min(qualities) < .5 or budget["safety_ratio"] < 2.:
-            v = 0.
+        # Nominal motion requires S>=2. Degraded motion is a separately
+        # bounded laboratory trial; return attempts can never create traction
+        # or suction that does not physically exist.
+        if not attached or self.battery.empty:
+            v=0.
+        elif phase=="DEGRADED" and sum(faults)==1:
+            survivor=0 if faults[1] else 1
+            single=limits(theta,0. if faults[0] else effective[0],
+                          0. if faults[1] else effective[1])["safety_ratio"]
+            if qualities[survivor]<.5 or single<1.15: v=0.
+            v=clamp(v,0.,.025)
+        elif phase in ("RETREAT","EMERGENCY"):
+            v=clamp(v,-V_MAX if phase=="EMERGENCY" and all(faults) else -.035,0.)
+        elif min(qualities)<.5 or budget["safety_ratio"]<2. or any(faults):
+            v=0.
         if not attached:
             for motor in self.motors: motor.reset()
         yaw=math.atan2(forward.y(),heading)
@@ -137,7 +164,7 @@ class ClimbSystem:
             omega = omega_values[0]
             # Outer loop follows the measured chassis velocity instead of
             # driving the tiny wheel inertia with a high-gain wheel PI.
-            torque=self.motors[i].update(targets[i],vt,omega,theta,drag_load,dt,attached)
+            torque=self.motors[i].update(targets[i],vt,omega,theta,drag_load,dt,attached and not self.battery.empty)
             # Internal passive belt torque transfers rear drive to front. Equal
             # and opposite torques cancel; there is no independent front motor.
             rp,fp,fv=j.position(ecm),front.position(ecm),front.velocity(ecm)
@@ -146,6 +173,7 @@ class ClimbSystem:
             front.set_force(ecm,[belt])
             self.belt_distance[i]+=omega*PITCH_RADIUS*dt
             torques.append(torque); rates.append(omega); transfer.append(belt)
+        self.battery.step(dt,(p1,p2),torques)
         if t-self.last_pub >= .1:
             self.last_pub = t
             msg = StringMsg()
@@ -160,7 +188,8 @@ class ClimbSystem:
                 belt_torque_left=transfer[0],belt_torque_right=transfer[1],drag_n=drag_load,
                 target_left=targets[0],target_right=targets[1],yaw_error_deg=math.degrees(yaw),
                 slip=(rates[0]+rates[1])/2*RADIUS-vt,attached=attached,
-                watchdog=stale,phase=phase),allow_nan=False)
+                watchdog=stale,phase=phase,fault_front=faults[0],fault_rear=faults[1],
+                **self.battery.state()),allow_nan=False)
             self.pub.publish(msg)
 
 

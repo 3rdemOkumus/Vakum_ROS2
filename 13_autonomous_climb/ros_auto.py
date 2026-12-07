@@ -7,14 +7,17 @@ import time
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from std_msgs.msg import String
-from policy import Policy
+from mission import Mission
 from physics import SPEED, V_MAX, PRESSURE, PRESSURE_MIN, PRESSURE_MARGIN, LOOKAHEAD
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cycles",type=int,default=0,help="0: repeat continuously")
-    parser.add_argument("--fault",choices=["front","rear"],help="vent selected chamber above 85°")
+    parser.add_argument("--fault",choices=["front","rear","random"],help="fault injection; random selects chamber and angle")
+    parser.add_argument("--fault-min-angle",type=float,default=None)
+    parser.add_argument("--fault-max-angle",type=float,default=85.)
+    parser.add_argument("--seed",type=int,default=None,help="random seed, omitted = fresh random trial")
     parser.add_argument("--speed",type=float,default=SPEED,help="m/s, bounded by selected motor")
     parser.add_argument("--pressure-min",type=float,default=PRESSURE_MIN,help="Pa per chamber")
     parser.add_argument("--pressure-margin",type=float,default=PRESSURE_MARGIN,help="Pa above calculated minimum")
@@ -25,10 +28,17 @@ def main():
     if not 0<=args.pressure_margin<=PRESSURE: parser.error("pressure-margin must be 0..5000 Pa")
     if not 0<=args.lookahead<=1.: parser.error("lookahead must be 0..1 m")
     if args.cycles<0: parser.error("--cycles must be nonnegative")
+    min_angle=args.fault_min_angle if args.fault_min_angle is not None else (35. if args.fault=="random" else 85.)
+    if not 0<=min_angle<=args.fault_max_angle<=90: parser.error("fault angles must be ordered in 0..90")
+    import random
+    seed=args.seed if args.seed is not None else random.SystemRandom().randrange(2**32)
     rclpy.init()
     node=rclpy.create_node("autonomous_climb")
     publisher=node.create_publisher(String,"/climb/command",10)
-    policy=Policy(args.cycles,args.fault,args.speed,args.pressure_min,args.pressure_margin,args.lookahead)
+    policy=Mission(cycles=args.cycles,speed=args.speed,pressure_min=args.pressure_min,
+                   pressure_margin=args.pressure_margin,lookahead=args.lookahead,
+                   fault_mode=args.fault,seed=seed,min_angle=min_angle,max_angle=args.fault_max_angle)
+    node.get_logger().info(f'Fault scenario: {args.fault or "manual only"} | seed={seed}')
     out=Path(__file__).resolve().parent/"logs"
     out.mkdir(exist_ok=True)
     path=out/time.strftime("climb_%Y%m%d_%H%M%S.csv")
@@ -64,7 +74,7 @@ def main():
         if policy.phase!="PRECHARGE": min_ratio=min(min_ratio,a["ratio"])
         max_torque=max(max_torque,abs(a["torque_left"]),abs(a["torque_right"]))
         a.update(supervisor=policy.phase,cycles=policy.completed,reason=policy.reason,
-                 retries=policy.retries,target_v=command["v"],target_front=command["p_front"],target_rear=command["p_rear"])
+                 retries=policy.retries,return_reserve_wh=policy.return_reserve,mission_reason=policy.mission_reason,target_v=command["v"],target_front=command["p_front"],target_rear=command["p_rear"])
         if writer is None:
             writer=csv.DictWriter(file,fieldnames=list(a))
             writer.writeheader()
@@ -77,8 +87,14 @@ def main():
                  f'(hedef {command["p_front"]:.0f}/{command["p_rear"]:.0f}) | S={a["ratio"]:.2f} | '
                  f'T={a["torque_left"]:.2f}/{a["torque_right"]:.2f} Nm | '
                  f'ω={a["omega_left"]:.2f}/{a["omega_right"]:.2f} rad/s | '
-                 f'kayma={a["slip"]:.3f} | WD={a["watchdog"]} | tekrar={policy.retries}/2 | tur={policy.completed} {policy.reason}' )
+                 f'kayma={a["slip"]:.3f} | SOC={a.get("battery_soc",0.):.1f}% {a.get("battery_power",0.):.1f}W | '
+                 f'ariza={",".join(sorted(policy.faults)) or "-"} | tur={policy.completed} {policy.reason or policy.mission_reason}'  )
     subscription=node.create_subscription(String,"/climb/state",receive,10)
+    def manual_fault(msg):
+        if policy.inject(msg.data.strip().lower()):
+            node.get_logger().warn(f'Manual vacuum fault latched: {msg.data}')
+        else: node.get_logger().warn("Fault must be front, rear or both")
+    fault_subscription=node.create_subscription(String,"/climb/fault",manual_fault,10)
     def tick():
         nonlocal command
         if time.monotonic()-last_rx>3:
@@ -102,7 +118,10 @@ def main():
         summary=dict(status=policy.phase,reason=policy.reason,cycles=policy.completed,
                      max_slope_deg=max_slope,max_body_pitch_deg=max_body_pitch,min_safety_ratio=None if min_ratio==float("inf") else min_ratio,
                      max_commanded_axle_torque_nm=max_torque,simulated=last_state is not None,
-                     csv=str(path))
+                     csv=str(path),faults=sorted(policy.faults),fault_seed=seed,
+                     fault_angle=policy.fault_angle,mission_reason=policy.mission_reason,
+                     battery_soc=last_state.get("battery_soc") if last_state else None,
+                     battery_used_wh=last_state.get("battery_used_wh") if last_state else None)
         path.with_suffix(".json").write_text(json.dumps(summary,indent=2)+"\n")
         print(json.dumps(summary,indent=2),flush=True)
         node.destroy_node()

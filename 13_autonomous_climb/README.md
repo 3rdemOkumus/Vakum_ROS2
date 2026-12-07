@@ -1,4 +1,4 @@
-# V0.15.2 — Otonom eğimli yüzey ve vakum deneyi
+# V0.16 — Otonom eğimli yüzey ve vakum deneyi
 
 ## Amacım
 
@@ -235,7 +235,7 @@ python 13_autonomous_climb/test_climb.py
 python 13_autonomous_climb/physics.py
 ```
 
-19 çevrimdışı test: kayma toparlanması, eğim-hız azalması, gövde hızı/tork rampası, adaptif basınç, pasif palet torku, yön kontrolü, gerçek zaman hedefi, analitik izdüşüm, DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
+25 çevrimdışı test: arıza ve batarya görevi, kayma toparlanması, eğim-hız azalması, gövde hızı/tork rampası, adaptif basınç, pasif palet torku, yön kontrolü, gerçek zaman hedefi, analitik izdüşüm, DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
 korunumu, otonom durum makinesi, vakum arızası, ilerleyememe, yüzey kaybı,
 dik duvarda kayma. Sentetik veriyle doğrulanan kontrol davranışı gerçek
 Gazebo tırmanışı değildir. V0.14.1 E0 üzerinde açıldı ve hareket gözlendi; kullanıcı yavaş ilerleme
@@ -322,3 +322,129 @@ Robot konumu zorlanmaz ve fiziksel motor/vakum sınırları değişmez.
 Gazebo üzerindeki yeni sürüm henüz çalıştırılmadı; 19 çevrimdışı test
 kontrol mantığı, sayısal yuvarlanma modeli ve geometri sözleşmesini
 doğrular. E0 canlı verisi ile 90° sonucu ayrıca doğrulanmalıdır.
+
+
+## V0.16 — Arıza toleranslı görev ve enerji yönetimi
+
+Bu sürümde normal V0.15.2 otonom deneyi korudum. Tek vakum odası
+arızasında diğer odayı devrede bırakıyorum. Arıza komutu ilgili odayı
+fizik eklentisinde de kilitler; yeniden basınç komutu verilmesi arızalı
+odayı çalıştırmaz. Basınç 0,15 s zaman sabitiyle düşer. Arıza ancak yeni
+Gazebo dünyasıyla sıfırlanır.
+
+| Durum | Davranış |
+|---|---|
+| FAULT_HOLD | Sağlam oda 5 kPa, motorla tutunma, 1,2 s denetim |
+| DEGRADED | Sağlam oda ölçülen basınca göre teorik S≥1,15 ise 0,025 m/s ileri deneme |
+| RETREAT | Kayma, ilerlememe, basınç yetersizliği, hedefe ulaşma veya batarya rezervinde 0,035 m/s geri iniş |
+| EMERGENCY | İki oda arızalıysa azami seçilmiş motor hızında (~0,0676 m/s) geri iniş girişimi |
+| SAFE_RETURN | Başlangıçta durur, arızalı odayı tekrar açmaz |
+| FAIL | Yüzey kaybı, kontrolsüz kayma, geri dönememe veya batarya tükenmesi; sonuç başarısız |
+
+S≥1,15 tek odalı **deneysel** eşiğidir, normal S≥2 tasarım
+kriterinin yerine geçmez. Sağlam oda tam 5 kPa'da 90° için ideal
+çekiş kapasitesi 84 N ve nominal ihtiyaç 71,54 N, oran 1,17'dir.
+Tek odanın ağırlık merkezi ve moment etkisi nedeniyle gerçek tutunma
+garanti değildir. Her iki oda kaybedilirse 90° yüzeyde vakum kuvveti
+yoktur, yerçekiminin yüzeye bastıran bileşeni sıfırdır. Motorun geri
+komutu düşmeyi engelleyemez; Gazebo gerçek teması kaybettiğinde
+FAIL oluşur. Acil geri dönüş yalnız temas sürdüğü sürece denenir.
+Gerçek prototipte bağımsız düşme emniyeti/tether gerekir; bu simülasyon
+güvenlik sertifikası veya gerçek duvar üzerinde arıza testi izni değildir.
+
+### Deney komutları
+
+Terminal 1:
+
+```bash
+rgz climb-intel --rtf 2 --battery-ah 6 --soc 100
+```
+
+Terminal 2:
+
+```bash
+rgz climb-bridge
+```
+
+Terminal 3 (normal görev, manuel arıza mümkün):
+
+```bash
+rgz climb-auto --speed 0.065 --cycles 1
+```
+
+Alternatif Terminal 3 (rastgele odada 35°–85° arasında tek kalıcı arıza):
+
+```bash
+rgz climb-auto --speed 0.065 --cycles 1 --fault random
+```
+
+Her çalıştırmada yeni rastgele seed seçilir. Aynı senaryoyu
+tekrarlamak için `--seed 42`; aralık için `--fault-min-angle 45
+--fault-max-angle 85`. Belirli 85° ön/arka arızası için önceki
+`--fault front` veya `--fault rear` komutu da çalışır.
+
+Terminal 4 (istenen anda, özellikle düşük eğimde önce dene):
+
+```bash
+rgz climb-fault both
+```
+
+Ayrı ayrı `rgz climb-fault front`, `rgz climb-fault rear` de kullanılabilir.
+İkinci arıza ayrı komutla da oluşturulabilir. Yeni deney için önce
+kontrolcü ve Gazebo kapatılıp dünya yeniden başlatılır.
+
+### Batarya ve güç bütçesi
+
+Ara raporumun 4.3.8 bölümünde BMS korumalı 6S Li-ion, nominal 22,2 V,
+tam dolu 25,2 V belirtilmişti; kapasite henüz seçilmemişti. Bu nedenle
+6 Ah (133,2 Wh nominal) bir **simülasyon varsayımıdır**, seçilmiş donanım değildir.
+Batarya kapasitesini değiştirmek CAD kütlesini otomatik değiştirmez.
+
+Üretici verilerinden Wonsmart WS7040AL-24-V200 için 24 V, açık hava
+çalışmasında 2,8 A (67,2 W), statik basınçta 1,7 A (40,8 W), 5 kPa
+çalışma noktası; NFP-36GP-3429-OEN 139:1 24 V için yüksüz ≤0,2 A ve
+anma ≤1,5 A kullandım. Anma motor akımı 36 W'tır. Kalkış/kilitlenme
+akımı ve kontrolcülerin gerçek kayıpları ayrıca ölçülmelidir.
+
+| Yük | Elektriksel model / üst referans |
+|---|---:|
+| İki fan | 134,4 W |
+| İki palet motoru (anma) | 72 W |
+| Kamera, MCU, sensörler (tahmin) | 8 W |
+| Toplam DC yük | 214,4 W |
+| %90 dönüşüm verimiyle bataryadan | 238,2 W |
+
+6 Ah kapasitenin %80'i kullanıldığında 106,56 Wh / 238,2 W ≈ 26,8
+dakika teorik süre verir. 100 W ortalama yük varsayımında aynı enerji
+≈ 64 dakika verir. Bunlar ölçülmüş çalışma süreleri değildir.
+
+Fan tüketimini yaklaşık hız benzerlik yasasıyla
+P_fan=67,2*(basınç_hedefi/5000)^1,5 olarak, motor tüketimini anma
+ve yüksüz akım arasında motor torkuyla orantılı hesapladım. Arızalı
+fanı elektriği kesilmiş saydım. Enerji Gazebo simülasyon zamanı
+ile entegre edilir, rejenerasyon kredisi yoktur. SOC, Wh, gerilim
+(19,2–25,2 V doğrusal açık-devre tahmini), akım ve güç CSV'de bulunur.
+Sıcaklık, hücre dengesizliği, gerilim çökmesi, gerçek PWM/fan verimi,
+BMS kesimi ve batarya yaşlanması henüz modellenmemiştir.
+
+SOC %25'e düştüğünde VEYA kalan enerji, başlangıca 0,035 m/s hızda
+en kötü yük + %30 rezerv hesabının altına düştüğünde robot RETREAT
+durumuna geçer. Enerji biterse motor ve fan güçleri kesilir; kalan
+vakum fizik modelindeki zaman sabitiyle azalır. Düşük batarya
+deneyi için Terminal 1'de `--soc 28` kullanılır.
+
+Gerçek donanımda 6S gerilimi 24 V yüklerin nominal geriliminden
+hem düşük hem yüksek olabilir. Motor/fan sürücülerinin izin verilen
+giriş aralığı, 24 V regülasyon ihtiyacı, hücre/BMS sürekli ve geçici
+akım kapasitesi ve sigorta seçimleri ayrı görülmelidir.
+Ölçüm yapılmadan kesin batarya kapasitesi veya güvenli gerçek
+çalışma süresi iddia etmiyorum.
+
+Üretici referansları:
+- [Wonsmart WS7040AL-24-V200 teknik çizim ve performans tablosu](https://www.wonsmartblower.com/uploads/32291/files/WS7040AL.pdf)
+- [Wonsmart ürün bilgisi](https://www.wonsmartblower.com/medical-blower/cpap-blower/68dba-low-noise-fan.html)
+- [NFP-36GP-3429-OEN motor ürün tablosu](https://microdcmotors.com/product/36mm-dc-planetary-geared-motor-with-optical-encoder-model-nfp-36gp-3429-oen)
+
+V0.16 için 25 çevrimdışı test geçti. Normal tırmanış V0.15.2'de
+kullanıcı tarafından çalıştığı bildirildi; V0.16 tek/çift arızalı ve
+düşük bataryalı canlı Gazebo senaryoları henüz doğrulanmadı.
