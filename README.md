@@ -183,3 +183,9 @@ V0.15.1: E0 NO_PROGRESS kaydı üzerine düşük ataletli teker kontrolü
 filtreli gövde hızı PI ve sınırlı tork rampasına geçirildi. Yatay motor
 arızasında gereksiz azami vakum kaldırıldı. Terminalde tork, açısal hız,
 kayma, watchdog bilgisi var. 16 çevrimdışı test; canlı tekrar gerekli.
+
+
+V0.15.2: E0'da 60° platosu geçildi, 62,3° kavisinde kayma ve geri yuvarlanma
+görüldü. Yüksek eğimde hız azaltma, basınç payı, kayma geri beslemesi
+ve sınırlı RECOVER durumuyla kontrollü yeniden deneme eklendi.
+19 çevrimdışı test geçti; yeni canlı deney sonucu henüz ölçülmedi.

@@ -39,7 +39,18 @@ class MotorControl:
         ff=(MASS*G*math.sin(theta)+drag*math.tanh(target/.008))*RADIUS/2
         candidate=clip(self.integral+err*dt,-.3,.3)
         raw=ff+self.BODY_KP*err+self.BODY_KI*candidate+self.WHEEL_DAMPING*(target_omega-omega)
+        # Traction control: excessive wheel surface speed relative to the
+        # body is slip. Reduce torque rather than winding up the body PI.
+        slip=omega*RADIUS-self.filtered
+        if abs(target)>1e-6 and slip*target>0 and abs(slip)>.012:
+            raw-=math.copysign(min(.6,12.*(abs(slip)-.012)),slip)
+            if err*target>0:
+                candidate=self.integral*math.exp(-dt/.35)
         saturated=clip(raw,-TORQUE,TORQUE)
+        # Smooth power taper in the last 0.25 rad/s instead of full-power
+        # on/off chatter at the hard angular speed limit.
+        if saturated*omega>0:
+            saturated*=clip((OMEGA-abs(omega))/.25,0.,1.)
         if abs(raw)<=TORQUE or err*raw<0:
             self.integral=candidate
         # Do not keep accelerating a slipping wheel beyond the selected speed.

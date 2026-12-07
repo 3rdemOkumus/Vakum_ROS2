@@ -1,4 +1,4 @@
-# V0.15.1 — Otonom eğimli yüzey ve vakum deneyi
+# V0.15.2 — Otonom eğimli yüzey ve vakum deneyi
 
 ## Amacım
 
@@ -235,7 +235,7 @@ python 13_autonomous_climb/test_climb.py
 python 13_autonomous_climb/physics.py
 ```
 
-16 çevrimdışı test: gövde hızı/tork rampası, adaptif basınç, pasif palet torku, yön kontrolü, gerçek zaman hedefi, analitik izdüşüm, DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
+19 çevrimdışı test: kayma toparlanması, eğim-hız azalması, gövde hızı/tork rampası, adaptif basınç, pasif palet torku, yön kontrolü, gerçek zaman hedefi, analitik izdüşüm, DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
 korunumu, otonom durum makinesi, vakum arızası, ilerleyememe, yüzey kaybı,
 dik duvarda kayma. Sentetik veriyle doğrulanan kontrol davranışı gerçek
 Gazebo tırmanışı değildir. V0.14.1 E0 üzerinde açıldı ve hareket gözlendi; kullanıcı yavaş ilerleme
@@ -294,3 +294,31 @@ Basitleştirilmiş yuvarlanma dinamiği sayısal testinde 0°–90° yumuşak
 geçişte 0,065 m/s hedefi izlenmiştir; bu Gazebo temas deneyi değildir.
 Terminal çıktısına motor torku, kasnak açısal hızı, kayma ve iletişim
 watchdog durumu eklendi. Canlı Gazebo deneyi E0 üzerinde tekrar edilmelidir.
+
+
+### V0.15.2 — 62° geçişi / adaptif çekiş
+
+V0.15.1'in E0 canlı deneyinde 30° ve 60° platolarda yaklaşık 0,065 m/s
+hız ve sıfıra yakın kayma görüldü. 62,3°'de s=8,20 m konumunda hız 0,024
+m/s'ye düşüp kayma 0,029 m/s'ye yükseldi. Ardından robot geri yuvarlandı;
+NO_PROGRESS oluştu. Tork anma sınırına ulaşmamış, emniyet hesabı S=2,28
+göstermiştir. Bu oran toplam yükün ideal paylaşımıdır; gerçek anlık temas
+ve çekiş kapasitesini garanti etmez. Kavis/temas geçişi olası etkendir,
+kesin neden olarak değerlendirilmemiştir.
+
+Bu nedenle yüksek eğimlerde motor hız hedefini azaltıyorum: 35°'ye
+kadar istenen hız, 60° ve üzeri %60 hız. 0,065 m/s hedefiyle 60° üzerinde
+0,039 m/s uygulanır. 45°–70° arasında basınç payı ek 0–450 Pa artar;
+basınç 5 kPa üstüne çıkmaz. Kasnak aşırı devirde tork yumuşak azalır,
+ölçülen kaymada çekiş torku azaltılır. 35° üzeri 0,018 m/s'den büyük
+kayma veya geri hareket 0,25 s sürerse RECOVER durumuna geçiyorum:
+ileri komut kesilir, iki oda (sağlıklı ise) en fazla 5 kPa olur, robot
+motorla tutulur. 1,5 s ve yeterli basınç/kararlılık sonrası sorunlu
+bölge 0,025 m/s ile geçilmeye çalışılır. En fazla iki toparlanma, 6 s
+bekleme veya 0,18 m geri kayma sınırı vardır; aşılırsa FAIL.
+Arıza enjeksiyonunda otomatik toparlanma yapılmaz.
+Robot konumu zorlanmaz ve fiziksel motor/vakum sınırları değişmez.
+
+Gazebo üzerindeki yeni sürüm henüz çalıştırılmadı; 19 çevrimdışı test
+kontrol mantığı, sayısal yuvarlanma modeli ve geometri sözleşmesini
+doğrular. E0 canlı verisi ile 90° sonucu ayrıca doğrulanmalıdır.

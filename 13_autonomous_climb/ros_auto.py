@@ -64,7 +64,7 @@ def main():
         if policy.phase!="PRECHARGE": min_ratio=min(min_ratio,a["ratio"])
         max_torque=max(max_torque,abs(a["torque_left"]),abs(a["torque_right"]))
         a.update(supervisor=policy.phase,cycles=policy.completed,reason=policy.reason,
-                 target_v=command["v"],target_front=command["p_front"],target_rear=command["p_rear"])
+                 retries=policy.retries,target_v=command["v"],target_front=command["p_front"],target_rear=command["p_rear"])
         if writer is None:
             writer=csv.DictWriter(file,fieldnames=list(a))
             writer.writeheader()
@@ -77,7 +77,7 @@ def main():
                  f'(hedef {command["p_front"]:.0f}/{command["p_rear"]:.0f}) | S={a["ratio"]:.2f} | '
                  f'T={a["torque_left"]:.2f}/{a["torque_right"]:.2f} Nm | '
                  f'ω={a["omega_left"]:.2f}/{a["omega_right"]:.2f} rad/s | '
-                 f'kayma={a["slip"]:.3f} | WD={a["watchdog"]} | tur={policy.completed} {policy.reason}' )
+                 f'kayma={a["slip"]:.3f} | WD={a["watchdog"]} | tekrar={policy.retries}/2 | tur={policy.completed} {policy.reason}' )
     subscription=node.create_subscription(String,"/climb/state",receive,10)
     def tick():
         nonlocal command
