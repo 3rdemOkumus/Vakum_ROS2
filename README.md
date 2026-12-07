@@ -2,6 +2,34 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
+## Deneysel çalışma sonucu — V0.16 (7 Aralık 2026)
+
+**ROS 2 / Gazebo simülasyon çalışmasını deneysel olarak tamamladım.**
+
+Görüntü İşleme Destekli Yapı Bakım ve Denetim Robotu projemde CATIA
+montajımdan başlayarak URDF/SDF modelini, arka millerden tahrik edilen
+paletleri ve iki bağımsız vakum odasını simülasyon ortamına aktardım.
+0°, 30°, 60° ve 90° eğimlerden oluşan parkur için otonom hareket,
+eğime göre vakum kontrolü, kayma ve ilerleyememe denetimi geliştirdim.
+Tek ve çift vakum arızası senaryolarını, kontrollü geri dönüş stratejisini
+ve tahmini 6S batarya enerji yönetimini de deney kapsamına aldım.
+
+E0 üzerinde normal hareketi ve tırmanışı gözlemledim; 60° platosunu geçip
+62,3° geçişinde karşılaştığım çekiş problemi üzerine kontrolü iyileştirdim.
+Sonraki çalıştırmada sistemin çalıştığını gözlemledim. V0.16 ile bu
+simülasyon geliştirme aşamasını kapatıyorum. 25 çevrimdışı test başarılıdır.
+Her arıza senaryosunun canlı sonucu, 90°'deki tam çevrim ve enerji tüketimi
+için ayrı CSV/JSON ölçüm kaydı bu depoda sunulmadığından bunları ölçülmüş
+başarı olarak değerlendirmiyorum.
+
+Bu sonuç bir **simülasyon ve kontrol algoritması ön doğrulamasıdır**;
+gerçek prototipin tırmanma yeterliliği, düşme güvenliği veya batarya ömrü
+için nihai onay değildir. Fiziksel prototip ve donanım testleri sonraki
+aşamadır.
+
+[Deneyin teknik açıklaması, çalıştırma ve kapanış değerlendirmesi](13_autonomous_climb/README.md)
+
+
 ## V0.11.2 — ROS 2 uygulamalı eğitim altyapısı
 
 CachyOS / Fish, ROS 2 Lyrical (RoboStack/Pixi). İlk deneyler: Node, Python Publisher, C++ Subscriber ve kısayollar. Bu sürüm sanal basınç verisi kullanır; gerçek donanımı sürmez.
@@ -197,4 +225,5 @@ girişimi, rastgele arıza + seed ve 6S batarya SOC/Wh/güç modeli.
 `rgz climb-intel --rtf 2 --battery-ah 6 --soc 100`,
 `rgz climb-bridge`, `rgz climb-auto --cycles 1 --fault random`.
 Manuel arıza: `rgz climb-fault front|rear|both`. 25 çevrimdışı test
-geçti; yeni hata senaryolarının canlı doğrulaması gerekli.
+geçti. Simülasyon geliştirme aşaması tamamlandı; senaryo bazında canlı
+ölçüm kayıtları ve fiziksel prototip doğrulaması ayrı tutulmaktadır.

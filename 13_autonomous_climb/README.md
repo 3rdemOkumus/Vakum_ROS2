@@ -1,5 +1,7 @@
 # V0.16 — Otonom eğimli yüzey ve vakum deneyi
 
+**Durum: Deneysel simülasyon çalışması tamamlandı (7 Aralık 2026).**
+
 ## Amacım
 
 Görüntü İşleme Destekli Yapı Bakım ve Denetim Robotu projemde, CATIA'da
@@ -118,7 +120,9 @@ Dik yüzeyde gereken nominal mil torku motor başına yaklaşık 1,36 Nm'dir.
 1,7 seçim katsayısı ile 2,31 Nm olup 3,332 Nm anma sınırının altındadır.
 Tam basınçta 90° için S≥2 şartını sağlayan asgari teorik sürtünme katsayısı
 yaklaşık 0,511'dir. Tek oda 5 kPa kaldığında S yaklaşık 1,17'ye düşer;
-dolayısıyla tek odalı durumda tırmanmaya devam etmiyorum.
+dolayısıyla normal S≥2 koşuluyla tırmanmaya devam edemem. V0.16'da
+tek oda için ayrı ve daha düşük deneysel eşikle sınırlı hareket deniyorum;
+yeterli çekiş yoksa geri dönüşe geçiyorum.
 
 Bu tablo sürekli, yarı-statik ve ideal yük paylaşımı hesabıdır. Kavis geçişleri,
 ağırlık merkezi, ani yük aktarımı, temas kaybı ve kayma Gazebo deneyinde
@@ -149,7 +153,9 @@ ayrıca gözlenmelidir. Üretim veya gerçek dik yüzeye çıkma onayı değildi
   Güvensiz durumda FAIL: ilerleme durur, sağlam odaların basıncı korunur.
   Başlangıçta ön dolum, güvenlik oranı <2, yüzey kaybı, 8 s ilerleyememe,
   90° tutunma sırasında 8 cm'den fazla kayma, telemetri zaman aşımı izlenir.
-  Basınç kaybı 1 s sürerse FAIL kilitlenir. Operatör simülasyonu yeniden başlatmalıdır.
+  Bu normal sürüş mantığıdır. V0.16'da kontrollü arıza enjeksiyonu ayrı
+  görev durumlarıyla yönetilir (aşağıdaki arıza tablosu). FAIL kilitli kalır;
+  operatör yeni deney için simülasyonu yeniden başlatmalıdır.
 - Her 0,1 s simülasyon zamanında veri yayınlanır. Gazebo fizik adımları ve
   ROS 2 denetimi birbirinden ayrıdır. Bu deneyde ROS 2 SLAM veya IMU donanım
   sensörü yoktur; eğim ve konum simülasyon gerçek durumundan elde edilir.
@@ -209,8 +215,8 @@ rgz climb-auto --cycles 1 --fault rear
 ```
 
 Bu senaryoda yüzey eğimi 85° olduğunda arka oda basınç hedefi 0 Pa'ya düşer.
-Amaç arızayı algılamak ve ilerlemeyi kesmektir; robotun düşmeyeceği garanti
-edilmez. Bu arıza yalnız Gazebo içindir, fiziksel robot üzerinde denenmemelidir.
+Amaç sağlam odayla kontrollü ilerlemeyi denemek, yeterli çekiş yoksa
+geri dönmektir; robotun düşmeyeceği garanti edilmez. Bu arıza yalnız Gazebo içindir, fiziksel robot üzerinde denenmemelidir.
 
 ### Deneyin tamamlanma ölçütleri
 
@@ -220,8 +226,13 @@ edilmez. Bu arıza yalnız Gazebo içindir, fiziksel robot üzerinde denenmemeli
    çıkışta hız ≤0,01 m/s olmalı.
 3. Tork komutları anma sınırı içinde kalmalı; S <2 olduğunda ilerleme komutu kesilmeli.
 4. Başlangıç noktasına geri dönüp bir tam turu DONE ile bitirmeli.
-5. Ayrı arıza deneyinde yetersiz tutunma tespit edilip FAIL durumuna geçilmeli;
-   düşme olup olmadığı ayrıca incelenmeli.
+5. Tek oda arızasında sağlam oda devrede kalmalı; yeterli çekişte DEGRADED,
+   yetersiz çekişte RETREAT seçilmeli. Başlangıca ulaşılırsa SAFE_RETURN.
+6. Çift oda arızasında EMERGENCY ile geri hareket denenmeli; yüzey kaybı
+   veya kontrol edilemeyen hareket FAIL olarak kaydedilmeli.
+7. Batarya rezervi azaldığında RETREAT başlatılmalı, tüketim ve kalan
+   enerji kaydedilmeli. Bunlar canlı senaryolar için değerlendirme
+   ölçütleridir; bütün maddelerin sağlandığına dair ölçüm iddiası değildir.
 
 `logs/climb_*.csv` telemetriyi, düğüm kapatıldığındaki `logs/climb_*.json`
 sonucu, azami yüzey/gövde eğimini ve tamamlanan turu içerir. Tork sütunları
@@ -238,10 +249,12 @@ python 13_autonomous_climb/physics.py
 25 çevrimdışı test: arıza ve batarya görevi, kayma toparlanması, eğim-hız azalması, gövde hızı/tork rampası, adaptif basınç, pasif palet torku, yön kontrolü, gerçek zaman hedefi, analitik izdüşüm, DART uyumlu parkur, kuvvet bütçesi, parkur geometrisi, CAD link/mesh
 korunumu, otonom durum makinesi, vakum arızası, ilerleyememe, yüzey kaybı,
 dik duvarda kayma. Sentetik veriyle doğrulanan kontrol davranışı gerçek
-Gazebo tırmanışı değildir. V0.14.1 E0 üzerinde açıldı ve hareket gözlendi; kullanıcı yavaş ilerleme
-bildirdi. V0.15 canlı tırmanışı henüz doğrulanmadı.
-Teorik olarak nominal koşullarda 90° için kuvvet bütçesi yeterli görünüyor.
-Nihai deneysel karar için E0 üzerinde CSV ve JSON sonuçlarının oluşması gerekir.
+Gazebo tırmanışı değildir. V0.14.1 E0 üzerinde açıldı ve hareket gözlendi; başlangıçta yavaş ilerleme
+gördüm. V0.15.1'de 60° platosu geçildi, 62,3° geçişinde NO_PROGRESS
+gözlendi; V0.15.2 iyileştirmesinden sonra sistemin çalıştığını gözlemledim.
+Nominal koşullarda 90° için teorik kuvvet bütçesi yeterli görünüyor.
+Canlı tam tur, arıza ve batarya sonuçlarını nicel doğrulamak için
+E0 üzerindeki CSV/JSON kayıtları gereklidir.
 
 Teknik referanslar: [Gazebo Sim 10 Python API](https://gazebosim.org/api/sim/10/python_interfaces.html),
 [Gazebo Sim 10 sistem eklentileri](https://gazebosim.org/api/sim/10/createsystemplugins.html),
@@ -319,9 +332,9 @@ bekleme veya 0,18 m geri kayma sınırı vardır; aşılırsa FAIL.
 Arıza enjeksiyonunda otomatik toparlanma yapılmaz.
 Robot konumu zorlanmaz ve fiziksel motor/vakum sınırları değişmez.
 
-Gazebo üzerindeki yeni sürüm henüz çalıştırılmadı; 19 çevrimdışı test
-kontrol mantığı, sayısal yuvarlanma modeli ve geometri sözleşmesini
-doğrular. E0 canlı verisi ile 90° sonucu ayrıca doğrulanmalıdır.
+Bu sürümde 19 çevrimdışı test kontrol mantığı, sayısal yuvarlanma modeli
+ve geometri sözleşmesini doğruladı. Sonraki E0 çalıştırmasında sistemin
+çalıştığını gözlemledim; 90° tam çevrim kaydı ayrıca sunulmadı.
 
 
 ## V0.16 — Arıza toleranslı görev ve enerji yönetimi
@@ -445,6 +458,36 @@ akım kapasitesi ve sigorta seçimleri ayrı görülmelidir.
 - [Wonsmart ürün bilgisi](https://www.wonsmartblower.com/medical-blower/cpap-blower/68dba-low-noise-fan.html)
 - [NFP-36GP-3429-OEN motor ürün tablosu](https://microdcmotors.com/product/36mm-dc-planetary-geared-motor-with-optical-encoder-model-nfp-36gp-3429-oen)
 
-V0.16 için 25 çevrimdışı test geçti. Normal tırmanış V0.15.2'de
-kullanıcı tarafından çalıştığı bildirildi; V0.16 tek/çift arızalı ve
-düşük bataryalı canlı Gazebo senaryoları henüz doğrulanmadı.
+## Deneysel sonuç ve kapanış — 7 Aralık 2026
+
+Bu çalışmada amacım yalnızca robotun CAD modelini Gazebo'da hareket
+ettirmek değil; mekanik tasarımımın, vakum sistemimin ve otonom kontrol
+algoritmamın birlikte nasıl davranacağını üretim öncesinde incelemekti.
+İlk hareket denemelerinden başlayarak tırmanış sırasında ortaya çıkan
+problemleri telemetri üzerinden değerlendirdim ve kontrolü iteratif
+olarak geliştirdim.
+
+| Deney / işlev | Sonuç ve kanıt düzeyi |
+|---|---|
+| CAD modelinin ROS 2 / Gazebo ortamına aktarılması | Tamamlandı; E0 üzerinde model ve hareket gözlendi. |
+| 0°–30°–60° tırmanışı | E0 telemetrisinde gözlendi; 60° platosu geçildi. |
+| 60°–90° geçişindeki çekiş sorunu | 62,3°'deki NO_PROGRESS kaydı üzerinden hız, basınç ve toparlanma algoritması iyileştirildi; sonraki çalıştırmada çalıştığını gözlemledim. |
+| 90° tutunma ve tam çevrim | Parkur ve kontrol mantığı hazır; ayrı canlı DONE kaydı raporlanmadı. |
+| Tek oda / rastgele arıza | Sağlam odanın devrede kalması, sınırlı sürüş ve geri dönüş senaryosu uygulandı; davranış çevrimdışı testlerle denetlendi. |
+| Çift oda arızası | Manuel EMERGENCY geri dönüşü uygulandı; başarısı fiziksel temasın devamına bağlıdır. |
+| Batarya ve enerji yönetimi | SOC, güç, enerji tüketimi ve rezervle geri dönüş modeli uygulandı; kapasite ve süre simülasyon tahminidir. |
+| Çevrimdışı testler | V0.16: 25/25 başarılı. |
+
+**Son kararım:** ROS 2 / Gazebo simülasyon çalışmasını deneysel olarak
+tamamladım. Geliştirdiğim algoritma ve model, projemin otonom hareket,
+vakum yönetimi ve arıza toleransı için bir ön doğrulama ortamı oluşturuyor.
+V0.16 tek/çift arıza ve düşük batarya canlı senaryolarının ayrı ölçüm
+kayıtları bu depoda sunulmadığı için kurtulma oranı, 90°'de kesin başarı
+ve gerçek çalışma süresi iddia etmiyorum.
+
+Gerçek prototipe geçildiğinde palet-pabuç teması, sürtünme ve conta
+kaçakları, vakum basınç/debi davranışı, motor akım-tork ölçümleri,
+batarya/BMS yük testleri ve bağımsız düşme emniyeti doğrulanmalıdır.
+Simülasyonun tamamlanması gerçek robotun dik yüzeyde güvenli olduğunu
+göstermez. Bu depo, tasarım çalışmamın deneysel yazılım ve simülasyon
+aşamasını kayıt altına almaktadır.
