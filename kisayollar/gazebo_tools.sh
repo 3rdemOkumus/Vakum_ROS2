@@ -177,7 +177,7 @@ case "${1:-}" in
         export GZ_SIM_RESOURCE_PATH="$WS/src${GZ_SIM_RESOURCE_PATH:+:$GZ_SIM_RESOURCE_PATH}"
         export GZ_SIM_SYSTEM_PLUGIN_PATH="$CLIMB_DIR${GZ_SIM_SYSTEM_PLUGIN_PATH:+:$GZ_SIM_SYSTEM_PLUGIN_PATH}"
         export PYTHONPATH="$CLIMB_DIR${PYTHONPATH:+:$PYTHONPATH}"
-        if ! "${GZ_RUN[@]}" python -c 'from gz.sim import Joint, Link, Model; from gz.math import Vector3d; from gz.transport import Node; from gz.msgs.stringmsg_pb2 import StringMsg'; then
+        if ! "${GZ_RUN[@]}" python -c 'import sdformat; from gz.sim import Joint, Link, Model; from gz.math import Vector3d; from gz.transport import Node; from gz.msgs.stringmsg_pb2 import StringMsg'; then
             echo 'Gazebo Python API eksik. Once rgz climb-deps.' >&2
             exit 1
         fi
@@ -196,7 +196,7 @@ case "${1:-}" in
             echo "Sistem Gazebo icin Sim 10 Python sistem ve Transport 15 baglarini kur." >&2
             exit 1
         fi
-        pixi add --manifest-path "$GZ_SOURCE/pixi.toml" 'gz-sim-python=10.*' 'gz-transport-python=15.*'
+        pixi add --manifest-path "$GZ_SOURCE/pixi.toml" 'gz-sim-python=10.*' 'gz-transport-python=15.*' 'gz-math-python=9.*' 'sdformat-python=16.*'
         ;;
     climb-bridge)
         select_bridge
@@ -213,6 +213,13 @@ case "${1:-}" in
             *) echo "Kullanim: rgz climb-fault front|rear|both" >&2; exit 2 ;;
         esac
         exec pixi run ros2 topic pub --once /climb/fault std_msgs/msg/String "{data: '$2'}"
+        ;;
+    seal-sweep)
+        select_gz
+        exec "${GZ_RUN[@]}" python "$WS/13_autonomous_climb/seal_sweep.py" "${@:2}"
+        ;;
+    seal-check)
+        exec python "$WS/13_autonomous_climb/seal.py"
         ;;
     climb-check)
         exec python "$WS/13_autonomous_climb/physics.py"
@@ -293,5 +300,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N] [--seal-test --wall-only --reach-mm M --leak-mm2 A --leak-on-wall]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|seal-check|seal-sweep [all]|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac

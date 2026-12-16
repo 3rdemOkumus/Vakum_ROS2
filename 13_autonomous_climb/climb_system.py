@@ -10,6 +10,8 @@ from gz.math import Vector3d
 from gz.transport import Node
 from gz.msgs.stringmsg_pb2 import StringMsg
 from motor_control import MotorControl
+from seal import LIP_Z, SealConfig
+from seal_trial import SealTrial
 from physics import (MASS, G, AREA, ETA_NORMAL, PRESSURE, DRAG, TORQUE, OMEGA,
                      RADIUS, PITCH_RADIUS, V_MAX, project, seal_quality, limits, belt_transfer, wheel_targets)
 
@@ -38,7 +40,10 @@ class ClimbSystem:
         self.target = [0., 0., 0.]
         self.faults=[False,False]
         config=Path(__file__).resolve().parent/".runtime"/"battery.json"
-        self.battery_config=json.loads(config.read_text()) if config.exists() else {}
+        if sdf.has_element("seal_battery"):
+            self.battery_config = json.loads(sdf.get_string("seal_battery"))
+        else:
+            self.battery_config=json.loads(config.read_text()) if config.exists() else {}
         self.battery=Battery(**self.battery_config)
         self.p = [0., 0.]
         self.motors = [MotorControl(),MotorControl()]
@@ -46,9 +51,20 @@ class ClimbSystem:
         self.last_pub = -math.inf
         self.node = Node()
         self.pub = self.node.advertise("/climb/state", StringMsg)
-        if not self.node.subscribe(StringMsg, "/climb/command", self.command):
+        self.trial = None
+        if sdf.has_element("seal_test"):
+            self.start_trial(SealConfig(**json.loads(sdf.get_string("seal_test"))))
+        elif not self.node.subscribe(StringMsg, "/climb/command", self.command):
             raise RuntimeError("Cannot subscribe to /climb/command")
         print("CLIMB: rear torque / two pressure chambers ready", flush=True)
+
+    def start_trial(self, config):
+        self.trial = SealTrial(config)
+        self.target = [0., PRESSURE, PRESSURE]  # full fan requests, not measured Pa
+        self.phase = "PRECHARGE"
+        if config.wall_only:
+            for motor in self.motors:
+                motor.torque = MASS*G*RADIUS/2  # initial holding torque, no pose lock
 
     def command(self, msg):
         try:
@@ -82,6 +98,10 @@ class ClimbSystem:
                 self.target = [0.,0.,0.]
                 self.faults=[False,False]
             self.battery=Battery(**self.battery_config)
+            if self.trial:
+                if self.trial.writer and not self.trial.end:
+                    self.trial.file.close()
+                self.start_trial(self.trial.config)
         pose = self.base.world_pose(ecm)
         vel = self.base.world_linear_velocity(ecm)
         if pose is None or vel is None:
@@ -99,6 +119,11 @@ class ClimbSystem:
             stale = time.monotonic()-self.last > 1.5
             phase = self.phase
             faults=tuple(self.faults)
+        if self.trial:
+            stale = False  # in-process supervisor running on the simulation clock
+            self.trial.prepare(dt, s)
+            left = pose.rot().rotate_vector(Vector3d(0,1,0))
+            axes = [(a.x(), a.y(), a.z()) for a in (forward, left)]
         if faults[0] or self.battery.empty: p1=0.
         if faults[1] or self.battery.empty: p2=0.
         if self.battery.empty: v=0.
@@ -111,19 +136,28 @@ class ClimbSystem:
                 gap, quality, th = 1.,0.,theta
             else:
                 # CAD seal plane is 67 mm below chamber link origin.
-                lip = cp.pos()+cp.rot().rotate_vector(Vector3d(0,0,-.067))
-                _,th,gap,lateral = project(lip.x(),lip.y(),lip.z())
+                lip = cp.pos()+cp.rot().rotate_vector(Vector3d(0,0,LIP_Z))
+                lip_s,th,gap,lateral = project(lip.x(),lip.y(),lip.z())
                 align = normal.x()*(-math.sin(th))+normal.z()*math.cos(th)
                 quality = seal_quality(gap,align,lateral)
-            target_p = demand*quality
-            tau = .4 if target_p >= self.p[i] else .15
-            self.p[i] += (target_p-self.p[i])*(-math.expm1(-dt/tau))
+            if self.trial:
+                if cp is None:
+                    lip_s, lip, lateral = s, pos, False
+                self.p[i], quality = self.trial.chamber(
+                    i, lip_s, (lip.x(), lip.y(), lip.z()), *axes,
+                    lateral and quality > 0., self.p[i], dt, demand > 0.)
+            else:
+                target_p = demand*quality
+                tau = .4 if target_p >= self.p[i] else .15
+                self.p[i] += (target_p-self.p[i])*(-math.expm1(-dt/tau))
             ep = self.p[i]*quality
             # No contact / alignment => zero adhesion, even if residual pressure exists.
             f = ETA_NORMAL*AREA*ep
             if f > 0.:
                 link.add_world_force(ecm,Vector3d(f*math.sin(th),0,-f*math.cos(th)))
             effective.append(ep); gaps.append(gap); qualities.append(quality)
+        if self.trial:
+            self.trial.first = False
         budget = limits(theta,*effective)
         attached = inside and -.01 <= base_gap <= .12 and heading > .8
         # Opposes actual movement, not a force toward the goal.
@@ -177,7 +211,7 @@ class ClimbSystem:
         if t-self.last_pub >= .1:
             self.last_pub = t
             msg = StringMsg()
-            msg.data = json.dumps(dict(t=t,s=s,theta=math.degrees(theta),x=pos.x(),
+            state = dict(t=t,s=s,theta=math.degrees(theta),x=pos.x(),
                 y=pos.y(),z=pos.z(),v=vt,heading=heading,body_pitch=body_pitch,base_gap=base_gap,
                 gap_front=gaps[0],gap_rear=gaps[1],quality_front=qualities[0],
                 quality_rear=qualities[1],p_front=self.p[0],p_rear=self.p[1],
@@ -189,7 +223,10 @@ class ClimbSystem:
                 target_left=targets[0],target_right=targets[1],yaw_error_deg=math.degrees(yaw),
                 slip=(rates[0]+rates[1])/2*RADIUS-vt,attached=attached,
                 watchdog=stale,phase=phase,fault_front=faults[0],fault_rear=faults[1],
-                **self.battery.state()),allow_nan=False)
+                **self.battery.state())
+            if self.trial:
+                self.target[0], self.phase = self.trial.record(state)
+            msg.data = json.dumps(state, allow_nan=False)
             self.pub.publish(msg)
 
 

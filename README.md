@@ -2,6 +2,16 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
+## V0.17 — Rijit şasi ve kaçak deneyi
+
+[15 Gazebo koşusu, grafik, ölçüm kayıtları ve komutlar](13_autonomous_climb/SIZDIRMAZLIK.md)
+
+Mevcut CAD, düz yüzeyde yaklaşık 5 mm açıklık bıraktı. 12 mm ek conta
+hareketi varsayımıyla, oda başına 50 mm² kaçak altında 0°–90° parkuru
+tamamlandı. Gerçek conta uyumu ve sızıntı ölçüm bekliyor.
+Tek terminalde `rgz climb-intel --seal-test --reach-mm 12 --leak-mm2 50 --leak-on-wall --rtf 2`.
+Mevcut CAD kontrolü için `rgz climb-intel --seal-test`. Eski ROS 2 deneyi korunuyor.
+
 ## Deneysel çalışma sonucu — V0.16 (7 Aralık 2026)
 
 **ROS 2 / Gazebo simülasyon çalışmasını deneysel olarak tamamladım.**

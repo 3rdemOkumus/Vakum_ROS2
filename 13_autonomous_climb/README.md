@@ -1,3 +1,6 @@
+**V0.17 · 16 Aralık 2026** — [Rijit şasi, tam fan ve kaçak deneyinin sonuçları](SIZDIRMAZLIK.md).
+Aşağıdaki V0.16 notları önceki ROS 2 deneyini anlatır.
+
 # V0.16 — Otonom eğimli yüzey ve vakum deneyi
 
 **Durum: Deneysel simülasyon çalışması tamamlandı (7 Aralık 2026).**

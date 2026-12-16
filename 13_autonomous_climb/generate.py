@@ -3,6 +3,8 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 import math
 import argparse
+from dataclasses import asdict
+from seal import WALL, WALL_START, SealConfig
 import json
 from battery import Battery
 from physics import COURSE, WIDTH, RADIUS, MU, TORQUE, OMEGA, START
@@ -57,12 +59,14 @@ def friction(c):
     ode=add(add(add(c,'surface'),'friction'),'ode')
     add(ode,'mu',MU); add(ode,'mu2',MU)
 
-def generate(rtf=1.,battery_ah=6.,soc=100.):
+def generate(rtf=1.,battery_ah=6.,soc=100.,seal=None,output_dir=OUT):
     Battery(battery_ah,soc)  # validate before writing config
     if not math.isfinite(rtf) or not .1 <= rtf <= 5.:
         raise ValueError("rtf must be between 0.1 and 5")
-    OUT.mkdir(exist_ok=True)
-    (OUT/"battery.json").write_text(json.dumps(dict(capacity_ah=battery_ah,soc=soc)))
+    output_dir.mkdir(exist_ok=True)
+    battery = json.dumps(dict(capacity_ah=battery_ah,soc=soc))
+    if not seal:
+        (output_dir/"battery.json").write_text(battery)
     source=ET.parse(ROOT/'src/vacuum_cad_description/model.sdf').getroot().find('model')
     assert source is not None
     source.set('name','vacuum_climb')
@@ -87,9 +91,16 @@ def generate(rtf=1.,battery_ah=6.,soc=100.):
             axis=joint.find('axis')
             for mimic in axis.findall('mimic'):
                 axis.remove(mimic)
-    add(source,'pose',f'0 0 {RADIUS+.001} 0 0 0')
+    if seal and seal.wall_only:
+        # Start with both rolling envelopes touching the wall. No pin or pose servo.
+        add(source, 'pose', f'{WALL.x-RADIUS} 0 {WALL.z+WALL_START-WALL.s} 0 {-math.pi/2} 0')
+    else:
+        add(source,'pose',f'0 0 {RADIUS+.001} 0 0 0')
     plugin=add(source,'plugin',filename='gz-sim-python-system-loader-system',name='gz::sim::systems::PythonSystemLoader')
     add(plugin,'module_name','climb_system')
+    if seal:
+        add(plugin, 'seal_test', json.dumps(asdict(seal)))
+        add(plugin, 'seal_battery', battery)
     root=ET.Element('sdf',version='1.11')
     world=add(root,'world',name='vacuum_climb_course')
     add(world,'gravity','0 0 -9.81')
@@ -111,7 +122,7 @@ def generate(rtf=1.,battery_ah=6.,soc=100.):
         e=add(link,tag,name=tag); add(add(add(e,'geometry'),'box'),'size','30 20 .1')
     world.append(source)
     ET.indent(root)
-    output=OUT/'climb.sdf'
+    output=output_dir/'climb.sdf'
     ET.ElementTree(root).write(output,encoding='utf-8',xml_declaration=True)
     return output
 
@@ -120,5 +131,28 @@ if __name__=='__main__':
     parser.add_argument('--rtf',type=float,default=1.)
     parser.add_argument("--battery-ah",type=float,default=6.)
     parser.add_argument("--soc",type=float,default=100.,help="initial SOC percent")
+    parser.add_argument("--seal-test", action="store_true", help="self-contained, full-speed fan experiment")
+    parser.add_argument("--wall-only", action="store_true", help="start precharged on the vertical section")
+    parser.add_argument("--reach-mm", type=float, help="extra compliant travel below the CAD lip (default 0)")
+    parser.add_argument("--leak-mm2", type=float, help="extra hole area in EACH seal, Cd=0.62")
+    parser.add_argument("--front-leak-mm2", type=float, help="override front opening")
+    parser.add_argument("--rear-leak-mm2", type=float, help="override rear opening")
+    parser.add_argument("--leak-on-wall", action="store_true", help="latch openings 0.52 m into the wall")
+    parser.add_argument("--flow-scale", type=float, help="multiply fan flow by this factor in (0,1]")
     args=parser.parse_args()
-    print(generate(args.rtf,args.battery_ah,args.soc))
+    seal = None
+    if args.seal_test:
+        common = args.leak_mm2 if args.leak_mm2 is not None else 0.
+        try:
+            seal = SealConfig(
+                reach_mm=args.reach_mm or 0.,
+                front_mm2=common if args.front_leak_mm2 is None else args.front_leak_mm2,
+                rear_mm2=common if args.rear_leak_mm2 is None else args.rear_leak_mm2,
+                wall_only=args.wall_only, leak_on_wall=args.leak_on_wall,
+                flow_scale=1. if args.flow_scale is None else args.flow_scale)
+        except ValueError as exc:
+            parser.error(str(exc))
+    elif args.wall_only or args.leak_on_wall or any(x is not None for x in (
+            args.reach_mm, args.leak_mm2, args.front_leak_mm2, args.rear_leak_mm2, args.flow_scale)):
+        parser.error("seal options require --seal-test")
+    print(generate(args.rtf,args.battery_ah,args.soc,seal))

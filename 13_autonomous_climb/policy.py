@@ -5,7 +5,10 @@ from physics import (START, GOAL, SPEED, PRESSURE, PRESSURE_MIN, PRESSURE_MARGIN
 
 class Policy:
     def __init__(self, cycles=0, fault=None, speed=SPEED, pressure_min=PRESSURE_MIN,
-                 pressure_margin=PRESSURE_MARGIN, lookahead=LOOKAHEAD):
+                 pressure_margin=PRESSURE_MARGIN, lookahead=LOOKAHEAD,
+                 wall_only=False, finish_at_wall=False):
+        self.wall_only = wall_only
+        self.finish_at_wall = finish_at_wall
         self.phase = "PRECHARGE"
         self.cycles = cycles
         self.speed=speed
@@ -97,7 +100,7 @@ class Policy:
                 if abs(a["theta"]-deg)<.5 and abs(a["body_pitch"]-deg)<4:
                     self.visited.add(deg)
             if s >= GOAL and a["theta"] >= 89 and abs(a["body_pitch"]-90)<4:
-                if self.visited == {0,30,60,90}: self.transition("HOLD",a)
+                if self.visited == ({90} if self.wall_only else {0,30,60,90}): self.transition("HOLD",a)
                 else: self.stop("MISSED_SLOPE")
             elif s > GOAL+.12:
                 self.stop("WALL_ALIGNMENT")
@@ -120,8 +123,8 @@ class Policy:
         elif self.phase == "HOLD":
             if abs(s-self.hold_s) > .08 or abs(a["body_pitch"]-90)>4:
                 self.stop("VERTICAL_HOLD_SLIP")
-            elif t-self.since >= 5 and abs(a["v"]) <= .01:
-                self.transition("DESCEND",a)
+            elif t-self.since >= 5 and abs(a["v"]) <= .01 and self.bad_since is None:
+                self.transition("DONE" if self.finish_at_wall else "DESCEND",a)
             elif t-self.since > 8: self.stop("VERTICAL_HOLD_UNSTABLE")
         elif self.phase == "DESCEND":
             if s <= START+.025:
