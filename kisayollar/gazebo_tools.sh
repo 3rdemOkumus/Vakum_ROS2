@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -e
-source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh" --resolve-only
+PIXIBIN=pixi
+if ! command -v pixi >/dev/null && [[ -x "$HOME/.pixi/bin/pixi" ]]; then
+    PIXIBIN="$HOME/.pixi/bin/pixi"
+fi
+ROS_RUN=("$PIXIBIN" run --manifest-path "$PIXI_DIR/pixi.toml")
 WORLD="$WS/11_gazebo/vacuum_lab.sdf"
 # CAD experiment uses the same ROS/Gazebo topics, but a separate world.
 case "${1:-}" in
@@ -16,11 +21,11 @@ export GZ_PARTITION="${VACUUM_GZ_PARTITION:-vacuum_ros2_${USER:-user}}"
 GZ_DIR="${ROS2_GAZEBO_DIR:-$HOME/Gazebo_Jetty_Test}"
 
 select_gz() {
-    if [[ -f "$GZ_DIR/pixi.toml" ]] && pixi run --manifest-path "$GZ_DIR/pixi.toml" gz sim --versions >/dev/null 2>&1; then
-        GZ_RUN=(pixi run --manifest-path "$GZ_DIR/pixi.toml")
+    if [[ -f "$GZ_DIR/pixi.toml" ]] && "$PIXIBIN" run --manifest-path "$GZ_DIR/pixi.toml" gz sim --versions >/dev/null 2>&1; then
+        GZ_RUN=("$PIXIBIN" run --manifest-path "$GZ_DIR/pixi.toml")
         GZ_SOURCE="$GZ_DIR"
-    elif pixi run gz sim --versions >/dev/null 2>&1; then
-        GZ_RUN=(pixi run)
+    elif [[ -f "$PIXI_DIR/pixi.toml" ]] && "${ROS_RUN[@]}" gz sim --versions >/dev/null 2>&1; then
+        GZ_RUN=("${ROS_RUN[@]}")
         GZ_SOURCE="$PIXI_DIR"
     elif command -v gz >/dev/null && gz sim --versions >/dev/null 2>&1; then
         GZ_RUN=()
@@ -29,7 +34,7 @@ select_gz() {
         echo "Gazebo Sim bulunamadi. Kontrol edilen ortamlar:" >&2
         printf '  %s\n' "$GZ_DIR" "$PIXI_DIR" "system PATH" >&2
         if [[ -f "$GZ_DIR/pixi.toml" ]]; then
-            pixi run --manifest-path "$GZ_DIR/pixi.toml" gz sim --versions || true
+            "$PIXIBIN" run --manifest-path "$GZ_DIR/pixi.toml" gz sim --versions || true
         else
             echo "Pixi manifesti yok: $GZ_DIR/pixi.toml" >&2
         fi
@@ -48,8 +53,8 @@ select_bridge() {
         candidates=("$PIXI_DIR" "$HOME/ROS2_Egitim" "$GZ_DIR")
     fi
     for dir in "${candidates[@]}"; do
-        if [[ -f "$dir/pixi.toml" ]] && pixi run --manifest-path "$dir/pixi.toml" ros2 pkg prefix ros_gz_bridge >/dev/null 2>&1; then
-            BRIDGE_RUN=(pixi run --manifest-path "$dir/pixi.toml")
+        if [[ -f "$dir/pixi.toml" ]] && "$PIXIBIN" run --manifest-path "$dir/pixi.toml" ros2 pkg prefix ros_gz_bridge >/dev/null 2>&1; then
+            BRIDGE_RUN=("$PIXIBIN" run --manifest-path "$dir/pixi.toml")
             echo "Bridge ortami: $dir" >&2
             return 0
         fi
@@ -158,7 +163,7 @@ case "${1:-}" in
         fi
         ;;
     install)
-        pixi add ros-lyrical-ros-gz-bridge
+        "$PIXIBIN" add --manifest-path "$PIXI_DIR/pixi.toml" ros-lyrical-ros-gz-bridge
         ;;
     launch|x11|intel|software|server|cad|cad-software|cad-server)
         select_gz
@@ -171,9 +176,18 @@ case "${1:-}" in
             *) launch_gui ;;
         esac
         ;;
-    climb|climb-intel|climb-software|climb-server|f310-course|f310-wall)
+    climb|climb-intel|climb-software|climb-server|f310-course|f310-wall|course-auto)
         climb_args=()
+        extra_args=()
+        headless=0
+        for arg in "${@:2}"; do
+            case "$arg" in
+                --headless) headless=1 ;;
+                *) extra_args+=("$arg") ;;
+            esac
+        done
         case "$1" in
+            course-auto) climb_args=(--seal-test --reach-mm 12 --rtf 2) ;;
             f310-course) climb_args=(--f310 --reach-mm 12 --leak-mm2 50) ;;
             f310-wall) climb_args=(--f310 --wall-only --reach-mm 5.5 --leak-mm2 50) ;;
         esac
@@ -186,11 +200,16 @@ case "${1:-}" in
             echo 'Gazebo Python API eksik. Once rgz climb-deps.' >&2
             exit 1
         fi
-        "${GZ_RUN[@]}" python "$CLIMB_DIR/generate.py" "${climb_args[@]}" "${@:2}"
+        "${GZ_RUN[@]}" python "$CLIMB_DIR/generate.py" "${climb_args[@]}" "${extra_args[@]}"
         WORLD="$CLIMB_DIR/.runtime/climb.sdf"
+        if [[ "$1" == climb-server || "$headless" == 1 ]]; then
+            if [[ "$1" == course-auto ]]; then
+                exec "${GZ[@]}" sim -s -r -v 3 --iterations 270000 "$WORLD"
+            fi
+            exec "${GZ[@]}" sim -s -r -v 3 "$WORLD"
+        fi
         case "$1" in
-            climb-server) exec "${GZ[@]}" sim -s -r -v 4 "$WORLD" ;;
-            climb-intel|f310-course|f310-wall) unset QT_XCB_GL_INTEGRATION; launch_gui intel ;;
+            climb-intel|f310-course|f310-wall|course-auto) unset QT_XCB_GL_INTEGRATION; launch_gui intel ;;
             climb-software) launch_gui software ;;
             *) launch_gui ;;
         esac
@@ -201,7 +220,7 @@ case "${1:-}" in
             echo "Sistem Gazebo icin Sim 10 Python sistem ve Transport 15 baglarini kur." >&2
             exit 1
         fi
-        pixi add --manifest-path "$GZ_SOURCE/pixi.toml" 'gz-sim-python=10.*' 'gz-transport-python=15.*' 'gz-math-python=9.*' 'sdformat-python=16.*'
+        "$PIXIBIN" add --manifest-path "$GZ_SOURCE/pixi.toml" 'gz-sim-python=10.*' 'gz-transport-python=15.*' 'gz-math-python=9.*' 'sdformat-python=16.*'
         ;;
     climb-bridge)
         select_bridge
@@ -210,14 +229,17 @@ case "${1:-}" in
             '/climb/command@std_msgs/msg/String]gz.msgs.StringMsg'
         ;;
     climb-auto)
-        exec pixi run python "$WS/13_autonomous_climb/ros_auto.py" "${@:2}"
+        exec "${ROS_RUN[@]}" python "$WS/13_autonomous_climb/ros_auto.py" "${@:2}"
         ;;
     climb-fault)
         case "${2:-}" in
             front|rear|both) ;;
             *) echo "Kullanim: rgz climb-fault front|rear|both" >&2; exit 2 ;;
         esac
-        exec pixi run ros2 topic pub --once /climb/fault std_msgs/msg/String "{data: '$2'}"
+        exec "${ROS_RUN[@]}" ros2 topic pub --once /climb/fault std_msgs/msg/String "{data: '$2'}"
+        ;;
+    f310-check)
+        exec python3 "$WS/13_autonomous_climb/gamepad.py" "${@:2}"
         ;;
     seal-sweep)
         select_gz
@@ -235,7 +257,7 @@ case "${1:-}" in
             echo "Sistem Gazebo icin Jetty Python transport/msg paketlerini kur." >&2
             exit 1
         fi
-        pixi add --manifest-path "$GZ_SOURCE/pixi.toml" 'gz-transport-python=15.*'
+        "$PIXIBIN" add --manifest-path "$GZ_SOURCE/pixi.toml" 'gz-transport-python=15.*'
         ;;
     cad-motion)
         select_gz
@@ -268,10 +290,10 @@ case "${1:-}" in
         ;;
     drive)
         shift
-        exec pixi run python "$WS/11_gazebo/drive.py" "$@"
+        exec "${ROS_RUN[@]}" python "$WS/11_gazebo/drive.py" "$@"
         ;;
     stop)
-        exec pixi run ros2 topic pub --once /vacuum_sim/cmd_vel geometry_msgs/msg/Twist '{}'
+        exec "${ROS_RUN[@]}" ros2 topic pub --once /vacuum_sim/cmd_vel geometry_msgs/msg/Twist '{}'
         ;;
     camera)
         shift
@@ -281,10 +303,10 @@ case "${1:-}" in
         if ! awk -v a="$1" 'BEGIN {exit !(a >= -1.57 && a <= 1.57)}'; then
             echo "Kamera siniri: +/-1.57 rad"; exit 2
         fi
-        exec pixi run ros2 topic pub --once /vacuum_sim/camera_angle std_msgs/msg/Float64 "{data: $1}"
+        exec "${ROS_RUN[@]}" ros2 topic pub --once /vacuum_sim/camera_angle std_msgs/msg/Float64 "{data: $1}"
         ;;
-    odom) exec pixi run ros2 topic echo /vacuum_sim/odom ;;
-    joints) exec pixi run ros2 topic echo /vacuum_sim/joint_states ;;
+    odom) exec "${ROS_RUN[@]}" ros2 topic echo /vacuum_sim/odom ;;
+    joints) exec "${ROS_RUN[@]}" ros2 topic echo /vacuum_sim/joint_states ;;
     topics) select_gz; exec "${GZ[@]}" topic -l ;;
     native-drive)
         if [[ $# -ne 3 || ! "$2" =~ ^-?[0-9]+([.][0-9]+)?$ || ! "$3" =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
@@ -305,5 +327,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N] [--seal-test --wall-only --reach-mm M --leak-mm2 A --leak-on-wall]|climb-software|climb-server|f310-course|f310-wall|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|seal-check|seal-sweep [all]|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N] [--seal-test --wall-only --reach-mm M --leak-mm2 A --leak-on-wall]|climb-software|climb-server|course-auto [--headless]|f310-course [--headless]|f310-wall [--headless]|f310-check|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|seal-check|seal-sweep [all]|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac

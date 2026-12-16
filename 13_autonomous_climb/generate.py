@@ -145,7 +145,7 @@ if __name__=='__main__':
     parser.add_argument("--leak-on-wall", action="store_true", help="latch openings 0.52 m into the wall")
     parser.add_argument("--flow-scale", type=float, help="multiply fan flow by this factor in (0,1]")
     parser.add_argument("--f310", action="store_true", help="manual F310 control with the seal model")
-    parser.add_argument("--joystick", help="explicit Linux joydev path for --f310")
+    parser.add_argument("--joystick", help="explicit Linux evdev or joydev path for --f310")
     args=parser.parse_args()
     if args.joystick is not None and not args.f310:
         parser.error("--joystick requires --f310")

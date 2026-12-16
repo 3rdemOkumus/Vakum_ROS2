@@ -10,6 +10,22 @@ Aynı rijit şasi, contanın CAD alt yüzeyinden itibaren **12 mm ek mesafeyi ye
 
 [15 koşunun sonuçları](sonuclar/deneyler.csv) · [Zaman serilerinden seçili örnekler](sonuclar/telemetri.csv)
 
+## 0°’den 90°’ye tek komutla
+
+Kumanda bağlı olmadan yataydan başlayan 0°, 30°, 60° ve 90° parkurunu otomatik denetleyiciyle çalıştır. Komutlar depo kökünden çalışır. Bilgisayarda Gazebo Jetty ve Python bağları yeterlidir.
+
+```bash
+bash kisayollar/gazebo_tools.sh course-auto
+```
+
+Grafik arayüzü açılmıyorsa arayüzsüz koşuyu başlat.
+
+```bash
+bash kisayollar/gazebo_tools.sh course-auto --headless
+```
+
+Varsayılan senaryo 12 mm ek conta hareketi kullanır. Duvarda her odaya 50 mm² ek açıklık vermek için sona `--leak-mm2 50 --leak-on-wall` ekle. Terminalde `SEAL RESULT` içindeki `status=DONE` ve `max_angle_deg=90.0` alanlarını kontrol et. `DONE` için robotun 90° bölümündeki hedefe ulaşması ve 5 s tutunması gerekir.
+
 ## Tekrar çalıştırma
 
 Depo kökünde, mevcut E0 kurulumunda Fish kısayolları için bir kez `source kisayollar/setup_fish.fish` çalıştır. Gerekirse `rgz climb-deps` ile Jetty Python bağımlılıklarını kur. **Deney tek terminalden çalışır.** Denetleyici Gazebo içinde simülasyon saatine göre çalışır ve `/climb/state` yayınlar. Bu modda `climb-auto`, köprü ve harici sürüş komutu gerekmez.
@@ -62,7 +78,22 @@ F310'u simülasyonun çalıştığı Linux bilgisayara bağla. Kumandanın altı
 
 Terminalde `F310_DRIVE` ve `F310_HOLD` durumlarını, açıyı, konumu, hızı, oda basınçlarını ve S oranını izleyebilirsin. `LOW_GRIP` yetersiz çekişi, `NO_PAD` bağlantı kaybını, `WALL_LIMIT` ise sürüş sınırını gösterir. Gazebo CSV kaydına kumanda girişlerini ve verilen hız komutunu da yazar. Robot ilk görünümde küçük kalırsa Entity Tree'deki `vacuum_climb` modeline sağ tıklayıp **Move To** seç. Yeni deneye geçmeden önce açık dünyayı kapat.
 
-Linux'ta F310 otomatik olarak `/dev/input/js*` üzerinden seçilir. Birden fazla kumanda varsa aygıtı `rgz f310-wall --joystick /dev/input/js1` gibi açıkça seçebilirsin. Aygıt görünmüyorsa `sudo modprobe joydev` çalıştırıp kumandayı yeniden tak. Gazebo arayüzü açılmazsa aynı deneyi `rgz climb-server --f310 --wall-only --reach-mm 5.5 --leak-mm2 50` ile çalıştırıp terminalden izleyebilirsin. `--f310`, sızdırmazlık modelini de etkinleştirir. Önceki otomatik komutlar aynı bölümde yer alıyor.
+F310 algılanmıyorsa Gazebo'yu açmadan bağlantıyı denetle.
+
+```bash
+bash kisayollar/gazebo_tools.sh f310-check
+```
+
+Sol çubuğu hareket ettirip LB ve X'e basınca ilgili değerlerin değiştiğini görebilirsin. Gazebo ile sürüş için önce çubuk merkezdeyken LB'ye bas. Denetim, Linux'ta önce `/dev/input/event*`, ardından `/dev/input/js*` üzerinden F310 arar. Uygun bir aygıt numarası biliniyorsa `f310-check --joystick /dev/input/eventN` ile seçebilirsin. Aynı `--joystick` seçeneği sürüş komutlarında da geçerli. İzin hatası görünüyorsa aygıtı E0'ın masaüstü oturumundaki terminalden sınamayı dene. `js*` aygıtı gerekiyorsa `sudo modprobe joydev` ile sürücüyü yükle ve kumandayı yeniden tak.
+
+Elle sürüş komutlarını `rgz` kısayolu olmadan da kullanabilirsin.
+
+```bash
+bash kisayollar/gazebo_tools.sh f310-course --rtf 2
+bash kisayollar/gazebo_tools.sh f310-wall
+```
+
+Görüntüsüz elle sürüş için komuta `--headless` ekle. `--f310`, sızdırmazlık modelini de etkinleştirir.
 
 ## Parkur sonuçları
 

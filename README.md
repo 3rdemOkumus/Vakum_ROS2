@@ -2,6 +2,12 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
+## 0°–90° Gazebo deneyi
+
+- `bash kisayollar/gazebo_tools.sh course-auto` ile yataydan başlayan parkuru otomatik çalıştır.
+- Grafik arayüzü açılmazsa komuta `--headless` ekle.
+- Kumandanın algılandığını `bash kisayollar/gazebo_tools.sh f310-check` ile kontrol et.
+
 ## Logitech F310 ile Gazebo sürüşü
 
 - `rgz f310-wall` ile robot dik duvarda başlar.
