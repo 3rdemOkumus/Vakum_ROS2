@@ -144,6 +144,17 @@ class TrialTests(unittest.TestCase):
         pad.event(1, BUTTON, 0)
         self.assertTrue(pad.toggle_leak)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux input")
+    def test_f310_directinput_identity_and_buttons(self):
+        from gamepad import drive_buttons, f310_mode
+        mode = f310_mode(0x046d, 0xc216, "Logitech Logitech Dual Action")
+        self.assertEqual(mode, "D")
+        self.assertEqual(drive_buttons(mode, range(0x120, 0x12c)), (0x124, 0x120))
+        self.assertEqual(drive_buttons(mode, range(0x130, 0x13c)), (0x134, 0x130))
+        self.assertEqual(drive_buttons("X", {0x133, 0x134, 0x136}), (0x136, 0x133))
+        with self.assertRaises(ValueError):
+            drive_buttons(mode, {0x136, 0x133})
+
     def test_rim_sees_roll_and_tiles(self):
         trial = SealTrial(SealConfig(), self.folder)
         for where, center, fw in ((START, (0, .005), (1, 0)),

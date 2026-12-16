@@ -12,7 +12,10 @@ import time
 EVENT = Struct("=IhBB")  # struct js_event from linux/joystick.h
 INIT, BUTTON, AXIS = 0x80, 0x01, 0x02
 ABS_X, ABS_Y = 0, 1
-BTN_WEST, BTN_TL = 0x134, 0x136
+BTN_NORTH, BTN_WEST, BTN_TL = 0x133, 0x134, 0x136
+BTN_TRIGGER, BTN_TOP2, BTN_SOUTH = 0x120, 0x124, 0x130
+LOGITECH = 0x046d
+F310_MODES = {0xc216: "D", 0xc21d: "X"}
 DEADZONE = .12
 
 
@@ -24,6 +27,54 @@ def read_ioctl(fd, number, data, group="j"):
 
 def bit_set(bits, key):
     return bool(bits[key // 8] & (1 << (key % 8)))
+
+
+def f310_mode(vendor, product, name=""):
+    if vendor == LOGITECH and product in F310_MODES:
+        return F310_MODES[product]
+    label = name.lower()
+    if "logitech" in label and "dual action" in label:
+        return "D"
+    if "f310" in label:
+        return "D" if "dinput" in label or "directinput" in label else "X"
+    return None
+
+
+def sysfs_mode(device, name):
+    identity = Path("/sys/class/input") / device.resolve().name / "device/id"
+    try:
+        vendor = int((identity / "vendor").read_text(), 16)
+        product = int((identity / "product").read_text(), 16)
+    except (OSError, ValueError):
+        vendor = product = None
+    return f310_mode(vendor, product, name)
+
+
+def drive_buttons(mode, available):
+    # DInput reports button 4 as LB and button 0 as X. Linux HID can
+    # enumerate this bank in either the joystick or the gamepad range.
+    if mode == "D":
+        layouts = ((BTN_TOP2, BTN_TRIGGER), (BTN_WEST, BTN_SOUTH))
+    elif mode == "X":
+        layouts = ((BTN_TL, BTN_NORTH),)
+    else:
+        layouts = ((BTN_TL, BTN_NORTH), (BTN_TL, BTN_WEST))
+    for lb, x in layouts:
+        if lb in available and x in available:
+            return lb, x
+    raise ValueError(f"LB ve X eşlemesi bulunamadı ({mode or 'bilinmeyen'} mod)")
+
+
+def usb_f310_modes():
+    for product_path in Path("/sys/bus/usb/devices").glob("*/idProduct"):
+        try:
+            vendor = int(product_path.with_name("idVendor").read_text(), 16)
+            product = int(product_path.read_text(), 16)
+        except (OSError, ValueError):
+            continue
+        mode = f310_mode(vendor, product)
+        if mode:
+            yield f"{mode} (046d:{product:04x})"
 
 
 def abs_value(fd, axis):
@@ -70,7 +121,7 @@ class Gamepad:
                 name = (Path("/sys/class/input") / device.name / "device/name").read_text()
             except OSError:
                 name = ""
-            if not name or "f310" in name.lower():
+            if not name or sysfs_mode(device, name):
                 candidates.append(device)
         return candidates
 
@@ -89,33 +140,51 @@ class Gamepad:
                     raw_name = read_ioctl(fd, 0x13, bytearray(128))
                     evdev = False
                 name = bytes(raw_name).split(b"\0", 1)[0].decode(errors="replace")
-                if self.device == "auto" and "f310" not in name.lower():
+                mode = sysfs_mode(device, name)
+                if evdev:
+                    try:
+                        _, vendor, product, _ = read_ioctl(fd, 0x02, array("H", [0]) * 4, "E")
+                    except OSError as exc:
+                        if exc.errno not in (errno.EINVAL, errno.ENOTTY):
+                            raise
+                    else:
+                        mode = f310_mode(vendor, product, name) or mode
+                if self.device == "auto" and mode is None:
                     continue
                 if evdev:
                     keys = read_ioctl(fd, 0x21, bytearray(96), "E")  # EVIOCGBIT(EV_KEY)
-                    if not all(bit_set(keys, k) for k in (BTN_TL, BTN_WEST)):
-                        raise ValueError("LB ve X tuşları bulunamadı. F310'un alt anahtarını X konumuna al.")
+                    lb, x = drive_buttons(mode, {code for code in range(0x120, 0x140) if bit_set(keys, code)})
                     abs_value(fd, ABS_X)
                     abs_value(fd, ABS_Y)
                     self.horizontal, self.vertical = ABS_X, ABS_Y
-                    self.enable_button, self.leak_button = BTN_TL, BTN_WEST
+                    self.enable_button, self.leak_button = lb, x
                 else:
                     axes = read_ioctl(fd, 0x32, bytearray(64))[:read_ioctl(fd, 0x11, bytearray(1))[0]]
                     buttons = read_ioctl(fd, 0x34, array("H", [0]) * 512)[:read_ioctl(fd, 0x12, bytearray(1))[0]]
-                    self.horizontal, self.vertical = axes.index(ABS_X), axes.index(ABS_Y)
-                    self.enable_button, self.leak_button = buttons.index(BTN_TL), buttons.index(BTN_WEST)
+                    lb, x = drive_buttons(mode, buttons)
+                    self.horizontal = axes.index(ABS_X)
+                    self.vertical = axes.index(ABS_Y)
+                    self.enable_button, self.leak_button = buttons.index(lb), buttons.index(x)
                 self.reset()
                 self.evdev = evdev
                 self.fd, fd = fd, None
                 driver = "evdev" if evdev else "joydev"
-                self.message(f"{name} ({device}, {driver}) bağlı. Sol çubuğu ortaya alıp LB'yi bırak.")
+                profile = f", {mode} modu" if mode else ""
+                self.message(f"{name} ({device}, {driver}{profile}) bağlı. Sol çubuğu ortaya alıp LB'yi bırak.")
                 return
             except (OSError, ValueError) as exc:
                 failures.append(f"{device}: {exc}")
             finally:
                 if fd is not None:
                     os.close(fd)
-        detail = " / ".join(failures) if failures else "F310 bulunamadı (/dev/input/event* ve js*). USB ve X konumunu kontrol et."
+        if failures:
+            detail = " / ".join(failures)
+        else:
+            modes = ", ".join(usb_f310_modes())
+            detail = (f"F310 USB'de görünüyor: {modes}. Linux giriş aygıtı bulunamadı."
+                      if modes else "F310 USB veya Linux giriş aygıtları arasında bulunamadı.")
+        if self.device != "auto" and not failures:
+            detail = f"{self.device}: uyumlu giriş aygıtı bulunamadı."
         self.message(detail)
 
     def read_snapshot(self):
@@ -127,8 +196,8 @@ class Gamepad:
         initial = INIT if self.initial_snapshot else 0
         self.event(abs_value(self.fd, ABS_X), AXIS | initial, ABS_X)
         self.event(abs_value(self.fd, ABS_Y), AXIS | initial, ABS_Y)
-        self.event(bit_set(keys, BTN_TL), BUTTON | initial, BTN_TL)
-        self.event(bit_set(keys, BTN_WEST), BUTTON | initial, BTN_WEST)
+        self.event(bit_set(keys, self.enable_button), BUTTON | initial, self.enable_button)
+        self.event(bit_set(keys, self.leak_button), BUTTON | initial, self.leak_button)
         self.initial_snapshot = False
 
     def poll(self):

@@ -57,7 +57,7 @@ Doğrudan Gazebo ve Python bağlarının kurulu olduğu ortamda `python 13_auton
 
 ## Logitech F310 ile elle sürüş
 
-F310'u simülasyonun çalıştığı Linux bilgisayara bağla. Kumandanın altındaki anahtarı USB'yi takmadan önce X konumuna al. Sol çubuk yerine yön tuşları tepki verirse kumandanın MODE ışığını kapat. İki deney de tek terminalden açılır.
+F310'u simülasyonun çalıştığı Linux bilgisayara bağla. D (DirectInput, 046d:c216) ve X (XInput, 046d:c21d) desteklenir. Program tuş eşlemesini kumandanın giriş aygıtına göre seçer. Sol çubuk yerine yön tuşları tepki verirse kumandanın MODE ışığını kapat. İki deney de tek terminalden açılır.
 
 | Komut | Başlangıç | Ek conta hareketi |
 |---|---|---:|
@@ -78,7 +78,7 @@ F310'u simülasyonun çalıştığı Linux bilgisayara bağla. Kumandanın altı
 
 Terminalde `F310_DRIVE` ve `F310_HOLD` durumlarını, açıyı, konumu, hızı, oda basınçlarını ve S oranını izleyebilirsin. `LOW_GRIP` yetersiz çekişi, `NO_PAD` bağlantı kaybını, `WALL_LIMIT` ise sürüş sınırını gösterir. Gazebo CSV kaydına kumanda girişlerini ve verilen hız komutunu da yazar. Robot ilk görünümde küçük kalırsa Entity Tree'deki `vacuum_climb` modeline sağ tıklayıp **Move To** seç. Yeni deneye geçmeden önce açık dünyayı kapat.
 
-F310 algılanmıyorsa Gazebo'yu açmadan bağlantıyı denetle.
+F310 algılanmıyorsa Gazebo'yu açmadan bağlantıyı denetle. Bağlantı satırında D veya X modu görünür. USB algılanıp Linux giriş aygıtı oluşmazsa bunun için ayrı bir mesaj verilir.
 
 ```bash
 bash kisayollar/gazebo_tools.sh f310-check
