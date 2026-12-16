@@ -3,6 +3,7 @@ import json
 import math
 import threading
 import time
+from functools import partial
 from pathlib import Path
 from battery import Battery
 from gz.sim import Model, Link, Joint
@@ -10,10 +11,10 @@ from gz.math import Vector3d
 from gz.transport import Node
 from gz.msgs.stringmsg_pb2 import StringMsg
 from motor_control import MotorControl
-from seal import LIP_Z, SealConfig
+from seal import LIP_Z, WALL_START, SealConfig
 from seal_trial import SealTrial
 from physics import (MASS, G, AREA, ETA_NORMAL, PRESSURE, DRAG, TORQUE, OMEGA,
-                     RADIUS, PITCH_RADIUS, V_MAX, project, seal_quality, limits, belt_transfer, wheel_targets)
+                     RADIUS, PITCH_RADIUS, V_MAX, GOAL, SAFETY, SPANS, project, seal_quality, limits, belt_transfer, wheel_targets)
 
 
 def clamp(value, low, high):
@@ -52,6 +53,11 @@ class ClimbSystem:
         self.node = Node()
         self.pub = self.node.advertise("/climb/state", StringMsg)
         self.trial = None
+        self.gamepad = None
+        self.project = project
+        if sdf.has_element("joystick"):
+            from gamepad import Gamepad
+            self.gamepad = Gamepad(sdf.get_string("joystick"))
         if sdf.has_element("seal_test"):
             self.start_trial(SealConfig(**json.loads(sdf.get_string("seal_test"))))
         elif not self.node.subscribe(StringMsg, "/climb/command", self.command):
@@ -59,7 +65,12 @@ class ClimbSystem:
         print("CLIMB: rear torque / two pressure chambers ready", flush=True)
 
     def start_trial(self, config):
-        self.trial = SealTrial(config)
+        self.trial = SealTrial(config, manual=self.gamepad is not None)
+        self.precharged = False
+        if self.gamepad:
+            self.gamepad.reset()
+            if config.wall_only:
+                self.project = partial(project, spans=SPANS[-1:])
         self.target = [0., PRESSURE, PRESSURE]  # full fan requests, not measured Pa
         self.phase = "PRECHARGE"
         if config.wall_only:
@@ -109,7 +120,7 @@ class ClimbSystem:
         pos = pose.pos()
         normal = pose.rot().rotate_vector(Vector3d(0,0,1))
         forward = pose.rot().rotate_vector(Vector3d(1,0,0))
-        s,theta,base_gap,inside = project(pos.x(),pos.y(),pos.z())
+        s,theta,base_gap,inside = self.project(pos.x(),pos.y(),pos.z())
         tx,tz = math.cos(theta),math.sin(theta)
         vt = vel.x()*tx+vel.z()*tz
         heading = forward.x()*tx+forward.z()*tz
@@ -119,9 +130,13 @@ class ClimbSystem:
             stale = time.monotonic()-self.last > 1.5
             phase = self.phase
             faults=tuple(self.faults)
+        throttle = steer = 0.
+        toggle_leak = False
+        if self.gamepad:
+            throttle, steer, toggle_leak = self.gamepad.poll()
         if self.trial:
             stale = False  # in-process supervisor running on the simulation clock
-            self.trial.prepare(dt, s)
+            self.trial.prepare(dt, s, toggle_leak)
             left = pose.rot().rotate_vector(Vector3d(0,1,0))
             axes = [(a.x(), a.y(), a.z()) for a in (forward, left)]
         if faults[0] or self.battery.empty: p1=0.
@@ -137,7 +152,7 @@ class ClimbSystem:
             else:
                 # CAD seal plane is 67 mm below chamber link origin.
                 lip = cp.pos()+cp.rot().rotate_vector(Vector3d(0,0,LIP_Z))
-                lip_s,th,gap,lateral = project(lip.x(),lip.y(),lip.z())
+                lip_s,th,gap,lateral = self.project(lip.x(),lip.y(),lip.z())
                 align = normal.x()*(-math.sin(th))+normal.z()*math.cos(th)
                 quality = seal_quality(gap,align,lateral)
             if self.trial:
@@ -167,6 +182,32 @@ class ClimbSystem:
         if attached:
             drag = -drag_load*math.tanh(vt/.008)*max(qualities)
             self.base.add_world_force(ecm,Vector3d(drag*tx,0,drag*tz))
+        manual_reason = ""
+        if self.gamepad:
+            if min(self.p) >= .85*PRESSURE and budget["safety_ratio"] >= SAFETY and attached:
+                self.precharged = True
+            # Reuse the contact, torque and adhesion constraints used by the automatic experiment.
+            v = throttle*.065*(1.-.40*max(0.,min(1.,(math.degrees(theta)-35.)/25.)))
+            phase = "F310_DRIVE"
+            if not attached:
+                manual_reason = "SURFACE_LOST"
+            elif self.battery.empty:
+                manual_reason = "BATTERY_EMPTY"
+            elif min(qualities)<.5 or budget["safety_ratio"]<SAFETY:
+                manual_reason = "LOW_GRIP"
+            elif not self.precharged:
+                manual_reason = "PRECHARGE"
+            elif self.gamepad.fd is None:
+                manual_reason = "NO_PAD"
+            elif not self.gamepad.enabled:
+                manual_reason = "LB_RELEASED"
+            elif (s >= GOAL and v > 0.
+                  or self.trial.config.wall_only and s <= WALL_START and v < 0.):
+                manual_reason = "WALL_LIMIT"
+            elif v == 0.:
+                manual_reason = "NEUTRAL"
+            if manual_reason:
+                phase, v = "F310_HOLD", 0.
         # Enforce safety locally as well as in ROS: don't drive on inadequate adhesion.
         # Nominal motion requires S>=2. Degraded motion is a separately
         # bounded laboratory trial; return attempts can never create traction
@@ -186,7 +227,7 @@ class ClimbSystem:
         if not attached:
             for motor in self.motors: motor.reset()
         yaw=math.atan2(forward.y(),heading)
-        targets=wheel_targets(v,pos.y(),yaw)
+        targets=wheel_targets(v,pos.y(),yaw+.10*steer)
         torques, rates, transfer = [], [], []
         for i,j in enumerate(self.joints):
             front=self.front_joints[i]
@@ -224,7 +265,12 @@ class ClimbSystem:
                 slip=(rates[0]+rates[1])/2*RADIUS-vt,attached=attached,
                 watchdog=stale,phase=phase,fault_front=faults[0],fault_rear=faults[1],
                 **self.battery.state())
-            if self.trial:
+            if self.gamepad:
+                state.update(pad_connected=self.gamepad.fd is not None, pad_enabled=self.gamepad.enabled,
+                             pad_throttle=throttle, pad_steer=steer, manual_reason=manual_reason,
+                             manual_target_v=v)
+                self.trial.record(state)
+            elif self.trial:
                 self.target[0], self.phase = self.trial.record(state)
             msg.data = json.dumps(state, allow_nan=False)
             self.pub.publish(msg)

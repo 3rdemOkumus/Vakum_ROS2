@@ -39,6 +39,31 @@ rgz seal-sweep all                     # 15 koşu, ayrı Gazebo dünyaları
 
 Doğrudan Gazebo ve Python bağlarının kurulu olduğu ortamda `python 13_autonomous_climb/seal_sweep.py all` da kullanılabilir. Her koşunun CSV ve JSON dosyaları ile toplu CSV özeti `13_autonomous_climb/logs/` altında oluşur. Toplu çalıştırmada sunucu, sonucu kaydettikten sonra ilgili adım sınırına kadar açık kalabilir. Eksik kayıt çalışma hatası üretir. Bir senaryonun `FAIL` vermesi geçerli bir deney sonucudur.
 
+## Logitech F310 ile elle sürüş
+
+F310'u simülasyonun çalıştığı Linux bilgisayara bağla. Kumandanın altındaki anahtarı USB'yi takmadan önce X konumuna al. Sol çubuk yerine yön tuşları tepki verirse kumandanın MODE ışığını kapat. İki deney de tek terminalden açılır.
+
+| Komut | Başlangıç | Ek conta hareketi |
+|---|---|---:|
+| `rgz f310-wall` | Yalnızca 1,45 m yüksekliğinde dik panel. Robot ön vakumla 90° pozunda, panelin altından 30 cm yukarıda başlar. | 5,5 mm |
+| `rgz f310-course --rtf 2` | Yatay başlangıç, 30° ve 60° geçişleri ve 90° bölüm. | 12 mm |
+
+İki komutun varsayılan ek açıklığı her oda için 50 mm². Başlangıçta ek açıklık kapalıdır. `--leak-mm2 65` ile eşik altına düşen koşuyu, `--reach-mm 0` ile eski CAD conta boyutunu deneyebilirsin. `--leak-on-wall` verilirse duvarda belirlenen noktada bir kez otomatik açılır. Kaçak açıkken X tuşuyla tekrar kapatabilirsin.
+
+| Kumanda | İşlev |
+|---|---|
+| LB + sol çubuk yukarı | Tırman |
+| LB + sol çubuk aşağı | Kontrollü geri sür |
+| LB + sol çubuk sağa / sola | Hareket sırasında yönü hafifçe değiştir |
+| LB'yi bırak | Hız talebini sıfırla. Vakumu açık tut. |
+| X tuşu | Ayarlanan ek hava kaçağını aç veya kapat |
+
+İlk bağlantıda sol çubuğu merkeze al ve LB'yi bırak. Sonra **önce LB'ye bas**, ardından sol çubuğu hareket ettir. Bağlantı kesilirse hız talebi sıfırlanır. Motorlar duruş torkuna geçer, fanlar tam komutta kalır. S<2 olduğunda kontrolcü ileri ve geri hareketi engeller. Dik panelde alt ve üst sınırda ilgili yöne komut kesilir. Dik yüzeyde yukarı ve aşağı gitmek için palet torku gerekir. Modelin pozunu kontrol eden bir servo kullanılmaz.
+
+Terminalde `F310_DRIVE` ve `F310_HOLD` durumlarını, açıyı, konumu, hızı, oda basınçlarını ve S oranını izleyebilirsin. `LOW_GRIP` yetersiz çekişi, `NO_PAD` bağlantı kaybını, `WALL_LIMIT` ise sürüş sınırını gösterir. Gazebo CSV kaydına kumanda girişlerini ve verilen hız komutunu da yazar. Robot ilk görünümde küçük kalırsa Entity Tree'deki `vacuum_climb` modeline sağ tıklayıp **Move To** seç. Yeni deneye geçmeden önce açık dünyayı kapat.
+
+Linux'ta F310 otomatik olarak `/dev/input/js*` üzerinden seçilir. Birden fazla kumanda varsa aygıtı `rgz f310-wall --joystick /dev/input/js1` gibi açıkça seçebilirsin. Aygıt görünmüyorsa `sudo modprobe joydev` çalıştırıp kumandayı yeniden tak. Gazebo arayüzü açılmazsa aynı deneyi `rgz climb-server --f310 --wall-only --reach-mm 5.5 --leak-mm2 50` ile çalıştırıp terminalden izleyebilirsin. `--f310`, sızdırmazlık modelini de etkinleştirir. Önceki otomatik komutlar aynı bölümde yer alıyor.
+
 ## Parkur sonuçları
 
 | CAD altına ek takip mesafesi | Ek açıklık, her oda | En yüksek eğim | Sonuç |

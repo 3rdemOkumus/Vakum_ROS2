@@ -8,25 +8,28 @@ from pathlib import Path
 
 from generate import course_segments
 from mission import Mission
-from physics import AREA, ETA_NORMAL, PRESSURE, WIDTH, limits
+from physics import AREA, ETA_NORMAL, PRESSURE, SPANS, WIDTH, limits
 from seal import (LEAK_START, WALL, WALL_START, HALF, distances, flow_terms,
                   leakage, pressure, tile_planes)
 
 
 class SealTrial:
-    def __init__(self, config, output=None):
+    def __init__(self, config, output=None, manual=False):
         self.config = config
-        self.planes = tile_planes(course_segments())
+        self.manual = manual
+        segments = [(SPANS[-1][0], SPANS[-1][1])] if manual and config.wall_only else course_segments()
+        self.planes = tile_planes(segments)
         self.policy = Mission(cycles=1, pressure_min=PRESSURE, speed=.065,
                               wall_only=config.wall_only, finish_at_wall=True)
         self.has_holes = max(config.front_mm2, config.rear_mm2) > 0.
-        self.opened = self.has_holes and not config.leak_on_wall
+        self.opened = self.has_holes and not config.leak_on_wall and not manual
+        self.wall_triggered = False
         self.first = True
         self.elapsed = 0.
         self.metrics = {}
         self.end = False
         self.last_print = -math.inf
-        self.last_phase = None
+        self.last_status = None
         self.peak_angle = 0.
         self.peak_s = 0.
         self.leak_s = None
@@ -41,9 +44,13 @@ class SealTrial:
         folder.mkdir(exist_ok=True)
         self.path = folder/datetime.now().strftime("seal_%Y%m%d_%H%M%S_%f.csv")
 
-    def prepare(self, dt, s):
+    def prepare(self, dt, s, toggle_leak=False):
         self.elapsed += dt
-        self.opened |= self.has_holes and s >= LEAK_START
+        if self.has_holes and self.config.leak_on_wall and s >= LEAK_START and not self.wall_triggered:
+            self.opened = True
+            self.wall_triggered = True
+        if self.manual and toggle_leak and self.has_holes:
+            self.opened = not self.opened
         self.metrics = dict(seal_test=True, opening_active=self.opened)
 
     def chamber(self, index, s, center, forward, left, inside, previous, dt, powered):
@@ -77,13 +84,16 @@ class SealTrial:
         if self.end:
             return 0., self.policy.phase
         t = a["t"]
-        if self.config.wall_only and a["s"] < WALL_START-.08:
+        if not self.manual and self.config.wall_only and a["s"] < WALL_START-.08:
             self.policy.stop("WALL_START_SLIP")
         if self.opened and self.leak_s is None:
             self.leak_s = a["s"]
         self.max_gap_mm = max(self.max_gap_mm, a["cad_max_mm_front"], a["cad_max_mm_rear"])
-        cmd = self.policy.update(a)
-        phase = self.policy.phase
+        if self.manual:
+            phase, reason, target_v = a["phase"], a["manual_reason"], a["manual_target_v"]
+        else:
+            cmd = self.policy.update(a)
+            phase, reason, target_v = self.policy.phase, self.policy.reason or self.policy.mission_reason, cmd["v"]
         self.peak_angle = max(self.peak_angle, a["theta"])
         self.peak_s = max(self.peak_s, a["s"])
         self.max_rollback = max(self.max_rollback, self.peak_s-a["s"])
@@ -94,23 +104,24 @@ class SealTrial:
             self.hold_start = t
         if self.hold_start is not None:
             self.max_drift = max(self.max_drift, abs(a["s"]-self.policy.hold_s))
-        a.update(supervisor=phase, rollback_m=self.peak_s-a["s"],
-                 reason=self.policy.reason or self.policy.mission_reason,
-                 target_v=cmd["v"])
+        a.update(supervisor=phase, rollback_m=self.peak_s-a["s"], reason=reason, target_v=target_v)
         if self.writer is None:
             self.file = self.path.open("x", newline="")
             self.writer = csv.DictWriter(self.file, fieldnames=list(a))
             self.writer.writeheader()
-            print(f"SEAL {asdict(self.config)} -> {self.path}", flush=True)
+            mode = "F310" if self.manual else "otomatik"
+            print(f"SEAL {mode} {asdict(self.config)} -> {self.path}", flush=True)
         self.writer.writerow(a)
-        if t-self.last_print >= 2 or phase != self.last_phase:
+        status = (phase, reason, self.opened)
+        if t-self.last_print >= 2 or status != self.last_status:
             self.file.flush()
-            self.last_print, self.last_phase = t, phase
+            self.last_print, self.last_status = t, status
+            hole = f' açıklık={a["extra_mm2_front"]:g}/{a["extra_mm2_rear"]:g} mm²' if self.manual else ''
             print(f'SEAL {t:.1f}s {phase} {a["theta"]:.2f}° s={a["s"]:.3f} '
                   f'v={a["v"]:.3f} P={a["p_front"]:.0f}/{a["p_rear"]:.0f} Pa '
                   f'gap={a["open_max_mm_front"]:.3f}/{a["open_max_mm_rear"]:.3f} mm '
                   f'Q={a["leak_m3h_front"]:.2f}/{a["leak_m3h_rear"]:.2f} m³/h '
-                  f'N={a["normal_n"]:.1f} N S={a["ratio"]:.3f} {a["reason"]}', flush=True)
+                  f'N={a["normal_n"]:.1f} N S={a["ratio"]:.3f} {a["reason"]}{hole}', flush=True)
         if phase in ("FAIL", "DONE", "SAFE_RETURN"):
             self.end = True
             self.file.close()
@@ -125,4 +136,4 @@ class SealTrial:
                            final_p_pa=[a["p_front"], a["p_rear"]], final_ratio=a["ratio"])
             self.path.with_suffix(".json").write_text(json.dumps(summary, indent=2, allow_nan=False)+"\n")
             print("SEAL RESULT "+json.dumps(summary), flush=True)
-        return cmd["v"], phase
+        return target_v, phase

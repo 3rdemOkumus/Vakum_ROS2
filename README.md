@@ -2,6 +2,14 @@
 
 Denetim robotu hareket, sensör verileri, fiziksel yapı ve simülasyon çalışmaları.
 
+## Logitech F310 ile Gazebo sürüşü
+
+- `rgz f310-wall` ile robot dik duvarda başlar.
+- `rgz f310-course --rtf 2` ile robot yatay başlayıp 90° parkurunu izler.
+- LB basılıyken sol çubukla sür. X ile ayarlanmış hava kaçağını açıp kapat.
+
+[Kumanda tuşları, kaçak ayarları ve otomatik deneyler](13_autonomous_climb/SIZDIRMAZLIK.md#logitech-f310-ile-elle-sürüş)
+
 ## V0.17 — Rijit şasi ve kaçak deneyi
 
 [15 Gazebo koşusu, grafik, ölçüm kayıtları ve komutlar](13_autonomous_climb/SIZDIRMAZLIK.md)

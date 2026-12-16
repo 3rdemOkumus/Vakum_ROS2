@@ -7,7 +7,7 @@ from dataclasses import asdict
 from seal import WALL, WALL_START, SealConfig
 import json
 from battery import Battery
-from physics import COURSE, WIDTH, RADIUS, MU, TORQUE, OMEGA, START
+from physics import COURSE, SPANS, WIDTH, RADIUS, MU, TORQUE, OMEGA, START
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -35,10 +35,11 @@ def course_segments():
         yield a, COURSE[j]
         i=j
 
-def add_course_tiles(link):
+def add_course_tiles(link, isolated_wall=False):
     # Primitive boxes avoid DART's OBJ normal-count failure and invalid mesh AABB.
     # The visible surface and physical collision use exactly the same shapes.
-    for i,(a,b) in enumerate(course_segments()):
+    segments = [(SPANS[-1][0], SPANS[-1][1])] if isolated_wall else course_segments()
+    for i,(a,b) in enumerate(segments):
         dx,dz=b.x-a.x,b.z-a.z
         length=math.hypot(dx,dz)
         th=math.atan2(dz,dx)
@@ -59,7 +60,9 @@ def friction(c):
     ode=add(add(add(c,'surface'),'friction'),'ode')
     add(ode,'mu',MU); add(ode,'mu2',MU)
 
-def generate(rtf=1.,battery_ah=6.,soc=100.,seal=None,output_dir=OUT):
+def generate(rtf=1.,battery_ah=6.,soc=100.,seal=None,output_dir=OUT,joystick=None):
+    if joystick is not None and not seal:
+        raise ValueError("joystick requires seal configuration")
     Battery(battery_ah,soc)  # validate before writing config
     if not math.isfinite(rtf) or not .1 <= rtf <= 5.:
         raise ValueError("rtf must be between 0.1 and 5")
@@ -101,6 +104,8 @@ def generate(rtf=1.,battery_ah=6.,soc=100.,seal=None,output_dir=OUT):
     if seal:
         add(plugin, 'seal_test', json.dumps(asdict(seal)))
         add(plugin, 'seal_battery', battery)
+        if joystick is not None:
+            add(plugin, 'joystick', joystick)
     root=ET.Element('sdf',version='1.11')
     world=add(root,'world',name='vacuum_climb_course')
     add(world,'gravity','0 0 -9.81')
@@ -113,7 +118,7 @@ def generate(rtf=1.,battery_ah=6.,soc=100.,seal=None,output_dir=OUT):
     add(light,'direction','-0.5 -0.3 -1'); add(light,'diffuse','0.9 0.9 0.9 1')
     course=add(world,'model',name='incline_course')
     add(course,'static','true'); link=add(course,'link',name='surface')
-    add_course_tiles(link)
+    add_course_tiles(link, isolated_wall=bool(joystick is not None and seal.wall_only))
     # Fall catch floor does not touch the ascending route.
     floor=add(world,'model',name='catch_floor')
     add(floor,'static','true'); add(floor,'pose','0 0 -2 0 0 0')
@@ -139,9 +144,13 @@ if __name__=='__main__':
     parser.add_argument("--rear-leak-mm2", type=float, help="override rear opening")
     parser.add_argument("--leak-on-wall", action="store_true", help="latch openings 0.52 m into the wall")
     parser.add_argument("--flow-scale", type=float, help="multiply fan flow by this factor in (0,1]")
+    parser.add_argument("--f310", action="store_true", help="manual F310 control with the seal model")
+    parser.add_argument("--joystick", help="explicit Linux joydev path for --f310")
     args=parser.parse_args()
+    if args.joystick is not None and not args.f310:
+        parser.error("--joystick requires --f310")
     seal = None
-    if args.seal_test:
+    if args.seal_test or args.f310:
         common = args.leak_mm2 if args.leak_mm2 is not None else 0.
         try:
             seal = SealConfig(
@@ -155,4 +164,5 @@ if __name__=='__main__':
     elif args.wall_only or args.leak_on_wall or any(x is not None for x in (
             args.reach_mm, args.leak_mm2, args.front_leak_mm2, args.rear_leak_mm2, args.flow_scale)):
         parser.error("seal options require --seal-test")
-    print(generate(args.rtf,args.battery_ah,args.soc,seal))
+    joystick = (args.joystick or "auto") if args.f310 else None
+    print(generate(args.rtf, args.battery_ah, args.soc, seal, joystick=joystick))

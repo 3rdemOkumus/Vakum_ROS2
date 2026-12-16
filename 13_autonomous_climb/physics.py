@@ -85,10 +85,10 @@ def theta_at_s(s):
             return a.theta+u*(b.theta-a.theta)
     return SPANS[-1][1].theta
 
-def project(x, y, z):
+def project(x, y, z, spans=SPANS):
     """Exact line/arc projection, 7 spans instead of ~464 scans per chamber."""
     best=None
-    for a,b,curved in SPANS:
+    for a,b,curved in spans:
         if curved:
             cx=a.x-CURVE_R*math.sin(a.theta)
             cz=a.z+CURVE_R*math.cos(a.theta)

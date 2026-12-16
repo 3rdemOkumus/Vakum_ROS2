@@ -171,7 +171,12 @@ case "${1:-}" in
             *) launch_gui ;;
         esac
         ;;
-    climb|climb-intel|climb-software|climb-server)
+    climb|climb-intel|climb-software|climb-server|f310-course|f310-wall)
+        climb_args=()
+        case "$1" in
+            f310-course) climb_args=(--f310 --reach-mm 12 --leak-mm2 50) ;;
+            f310-wall) climb_args=(--f310 --wall-only --reach-mm 5.5 --leak-mm2 50) ;;
+        esac
         select_gz
         CLIMB_DIR="$WS/13_autonomous_climb"
         export GZ_SIM_RESOURCE_PATH="$WS/src${GZ_SIM_RESOURCE_PATH:+:$GZ_SIM_RESOURCE_PATH}"
@@ -181,11 +186,11 @@ case "${1:-}" in
             echo 'Gazebo Python API eksik. Once rgz climb-deps.' >&2
             exit 1
         fi
-        "${GZ_RUN[@]}" python "$CLIMB_DIR/generate.py" "${@:2}"
+        "${GZ_RUN[@]}" python "$CLIMB_DIR/generate.py" "${climb_args[@]}" "${@:2}"
         WORLD="$CLIMB_DIR/.runtime/climb.sdf"
         case "$1" in
             climb-server) exec "${GZ[@]}" sim -s -r -v 4 "$WORLD" ;;
-            climb-intel) unset QT_XCB_GL_INTEGRATION; launch_gui intel ;;
+            climb-intel|f310-course|f310-wall) unset QT_XCB_GL_INTEGRATION; launch_gui intel ;;
             climb-software) launch_gui software ;;
             *) launch_gui ;;
         esac
@@ -300,5 +305,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N] [--seal-test --wall-only --reach-mm M --leak-mm2 A --leak-on-wall]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|seal-check|seal-sweep [all]|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N] [--seal-test --wall-only --reach-mm M --leak-mm2 A --leak-on-wall]|climb-software|climb-server|f310-course|f310-wall|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|seal-check|seal-sweep [all]|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac

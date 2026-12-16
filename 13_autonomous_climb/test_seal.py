@@ -5,6 +5,7 @@ import io
 import json
 import math
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 import xml.etree.ElementTree as ET
@@ -100,6 +101,48 @@ class TrialTests(unittest.TestCase):
         self.assertAlmostEqual(z-WALL.z, WALL_START-WALL.s)
         self.assertAlmostEqual(pitch, -math.pi/2)
         self.assertIsNone(ET.parse(generate(output_dir=self.folder)).find(".//seal_test"))
+
+    def test_f310_wall_has_only_the_vertical_collision(self):
+        config = SealConfig(5.5, 50, 50, wall_only=True)
+        root = ET.parse(generate(seal=config, output_dir=self.folder, joystick="auto"))
+        self.assertEqual(root.findtext(".//plugin/joystick"), "auto")
+        tiles = root.findall(".//model[@name='incline_course']/link/collision")
+        self.assertEqual(len(tiles), 1)
+        self.assertAlmostEqual(float(tiles[0].findtext("pose").split()[4]), -math.pi/2)
+        trial = SealTrial(config, self.folder, manual=True)
+        self.assertEqual(len(trial.planes), 1)
+        trial.prepare(.1, WALL_START)
+        self.assertFalse(trial.opened)
+        trial.prepare(.1, WALL_START, toggle_leak=True)
+        self.assertTrue(trial.opened)
+        trial.prepare(.1, WALL_START, toggle_leak=True)
+        self.assertFalse(trial.opened)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux joydev")
+    def test_f310_requires_a_new_centered_lb_press(self):
+        from gamepad import Gamepad, AXIS, BUTTON, INIT
+        pad = Gamepad()
+        pad.enable_button, pad.leak_button = 1, 0
+        pad.horizontal, pad.vertical = 1, 0
+        pad.event(1, BUTTON | INIT, 1)
+        pad.event(-32767, AXIS | INIT, 0)
+        self.assertFalse(pad.enabled)
+        pad.event(0, BUTTON, 1)
+        pad.neutral_seen = True
+        pad.event(1, BUTTON, 1)
+        self.assertFalse(pad.enabled)
+        pad.event(0, BUTTON, 1)
+        pad.event(0, AXIS, 0)
+        pad.event(1, BUTTON, 1)
+        pad.event(-32767, AXIS, 0)
+        self.assertTrue(pad.enabled)
+        self.assertEqual(pad.y, -1.)
+        pad.event(0, BUTTON, 1)
+        self.assertFalse(pad.enabled)
+        pad.event(1, BUTTON, 0)
+        self.assertTrue(pad.toggle_leak)
+        pad.event(1, BUTTON, 0)
+        self.assertTrue(pad.toggle_leak)
 
     def test_rim_sees_roll_and_tiles(self):
         trial = SealTrial(SealConfig(), self.folder)
