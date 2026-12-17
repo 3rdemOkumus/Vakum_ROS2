@@ -30,6 +30,23 @@ aşamadır.
 [Deneyin teknik açıklaması, çalıştırma ve kapanış değerlendirmesi](13_autonomous_climb/README.md)
 
 
+## V0.17 — Keskin geçiş deneyi ve F310 ile elle sürüş (17 Aralık 2026)
+
+V0.16 parkurunda her eğim değişimi 4 m yarıçaplı kavise yayılıyordu. Bu sürümde
+**zeminle duvarın keskin birleştiği tek bir köşeyi** ayrı ayrı denedim: 0→30°,
+0→60° ve 0→90° için üç bağımsız dünya. Otonom durum makinesi yerine robotu
+**Logitech F310** ile elle sürüyorum: LB emniyet tuşu, sol/sağ kol sol/sağ palet,
+kollara basmak (L3/R3) ön/arka vakum odasını açıp kapatıyor.
+
+İlk sonuç: 30° keskin köşe vakumsuz bile aşılıyor; 60° yalnızca geçişe girerken
+**ön oda kapatılırsa** aşılıyor; 90° keskin köşe rijit gövdeyle hiçbir vakum,
+sürtünme veya kavis yarıçapı birleşiminde aşılamıyor. Bu, alt şasideki mafsallı/
+körüklü bağlantı ihtiyacını doğrudan gösteriyor. Varsayımlar ve sınırlar
+deney notundadır; E0 üzerinde fiziksel F310 ile henüz denenmedi.
+
+[Deney kurulumu, kumanda eşlemesi, sonuç tabloları ve sınırlar](14_sharp_transition/README.md)
+
+
 ## V0.11.2 — ROS 2 uygulamalı eğitim altyapısı
 
 CachyOS / Fish, ROS 2 Lyrical (RoboStack/Pixi). İlk deneyler: Node, Python Publisher, C++ Subscriber ve kısayollar. Bu sürüm sanal basınç verisi kullanır; gerçek donanımı sürmez.

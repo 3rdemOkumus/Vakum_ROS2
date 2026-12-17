@@ -1,0 +1,89 @@
+"""Joystick olmadan, ekransız Gazebo denemesi: iki palet tam ileri, odalar sabit.
+
+Gazebo Python ortamında çalışır (rgz ramp-trial 60 ...). Elle sürüşün yerini tutmaz;
+"hiç çıkabiliyor mu?" sorusunu tekrarlanabilir şekilde yanıtlar.
+"""
+import argparse
+import json
+import math
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "13_autonomous_climb"))
+from course import ANGLES, tangent_length
+from world import generate, runtime_dir, NOSES
+from physics import V_MAX, MU
+
+VACUUM = {"yok": (False, False), "ikisi": (True, True), "on": (True, False), "arka": (False, True)}
+
+
+def environment(folder):
+    env = dict(os.environ)
+    env["RAMP_DIR"] = str(folder)
+    env["GZ_PARTITION"] = f"ramp_trial_{os.getpid()}_{folder.name}"
+
+    def prepend(name, value):
+        env[name] = value + (os.pathsep + env[name] if env.get(name) else "")
+    prepend("GZ_SIM_RESOURCE_PATH", str(HERE.parent / "src"))
+    prepend("GZ_SIM_SYSTEM_PLUGIN_PATH", str(HERE))
+    prepend("PYTHONPATH", str(HERE))
+    return env
+
+
+def classify(history, angle, radius=0.0):
+    """İlk kesin olaya göre: (CIKTI | DEVRILDI | TAKILDI, o ana kadarki kayıt)."""
+    a = math.radians(angle)
+    for i, h in enumerate(history):
+        along = h["x"] * math.cos(a) + h["z"] * math.sin(a)
+        tipped = abs(h["up_y"]) > 0.7 or h["up_z"] < -0.3  # yana yattı / ters döndü
+        if tipped or h["pitch"] > angle + 30 or h["pitch"] < -30 or h["z"] < -0.3:
+            return "DEVRILDI", history[:i + 1]
+        if along >= max(0.32, tangent_length(angle, radius) + 0.1) and abs(h["pitch"] - angle) <= 5:
+            return "CIKTI", history[:i + 1]
+    return "TAKILDI", history
+
+
+def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU):
+    seconds = seconds or (45.0 + 25.0 * radius)
+    folder = runtime_dir(angle, radius, nose, mu).with_name(
+        f"trial{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}_{vacuum}")
+    (folder / "history.jsonl").unlink(missing_ok=True)
+    world = generate(angle, radius, nose, rtf=0.0, output=folder, mu=mu)
+    env = environment(folder)
+    front, rear = VACUUM[vacuum]
+    env["RAMP_SCRIPT"] = json.dumps(dict(front=front, rear=rear))
+    with (folder / "gazebo.log").open("w") as log:
+        subprocess.run(["gz", "sim", "-s", "-r", "-v", "3", "--iterations", str(round(seconds * 1000)),
+                        str(world)], env=env, stdout=log, stderr=subprocess.STDOUT, timeout=900, check=True)
+    path = folder / "history.jsonl"
+    history = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    if not history or history[-1]["t"] < seconds - 0.5:
+        raise RuntimeError(f"Gazebo telemetry incomplete, see {folder / 'gazebo.log'}")
+    result, used = classify(history, angle, radius)
+    a = math.radians(angle)
+    summary = dict(
+        angle=angle, vacuum=vacuum, nose=nose, radius=radius, mu=mu, result=result,
+        sim_s=round(used[-1]["t"], 1),
+        max_pitch=round(max(h["pitch"] for h in used), 1),
+        end_pitch=round(used[-1]["pitch"], 1),
+        along_ramp_m=round(used[-1]["x"] * math.cos(a) + used[-1]["z"] * math.sin(a), 3),
+        max_torque=round(max(max(abs(h["torque_left"]), abs(h["torque_right"])) for h in used), 2),
+    )
+    (folder / "summary.json").write_text(json.dumps(summary))
+    return summary
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("angle", type=int, choices=ANGLES)
+    parser.add_argument("--vakum", choices=list(VACUUM), default="ikisi")
+    parser.add_argument("--burun", choices=NOSES, default="cad")
+    parser.add_argument("--radius", type=float, default=0.0)
+    parser.add_argument("--sure", type=float, default=None, help="en çok simülasyon süresi, s")
+    parser.add_argument("--mu", type=float, default=MU)
+    args = parser.parse_args()
+    print(json.dumps(run(args.angle, args.vakum, args.burun, args.radius, args.sure, args.mu)), flush=True)

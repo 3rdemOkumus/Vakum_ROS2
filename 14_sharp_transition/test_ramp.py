@@ -1,0 +1,103 @@
+"""Gazebo gerektirmeyen testler: geometri, sızdırmazlık, dünya üretimi, F310 eşlemesi."""
+import math
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+from course import profile, segments, chamber_seal, start_x, tangent_length, ANGLES, LIP_HALF
+from drive import TrackMotor, TORQUE, PITCH_RADIUS
+from gamepad import Gamepad, V_MAX
+from world import generate
+
+
+def pad_state(lb=0, l3=0, r3=0, ly=0.0, ry=0.0):
+    axes = [0.0] * 8
+    buttons = [0] * 11
+    axes[1], axes[4] = ly, ry
+    buttons[4], buttons[9], buttons[10] = lb, l3, r3
+    return axes, buttons
+
+
+def lips(x, z=0.005):
+    return [(x + dx, 0.0, z) for dx in (-LIP_HALF, 0.0, LIP_HALF)]
+
+
+class RampTests(unittest.TestCase):
+    def test_sharp_and_rounded_profile(self):
+        for angle in ANGLES:
+            sharp = segments(profile(angle))
+            self.assertEqual(len(sharp), 2)
+            self.assertAlmostEqual(math.degrees(sharp[-1][2]), angle)
+            round_ = segments(profile(angle, 0.3))
+            self.assertGreater(len(round_), 3)
+            self.assertAlmostEqual(math.degrees(round_[-1][2]), angle)
+            self.assertLess(start_x(angle, 0.6), -tangent_length(angle, 0.6))
+        with self.assertRaises(ValueError):
+            profile(45)
+
+    def test_seal_breaks_over_sharp_corner(self):
+        segs = segments(profile(60))
+        self.assertEqual(chamber_seal(segs, lips(-0.5), (0, 1))[0], 1.0)
+        self.assertEqual(chamber_seal(segs, lips(-0.05), (0, 1))[0], 0.0)  # köşeye biniyor
+        self.assertEqual(chamber_seal(segs, lips(-0.5, 0.06), (0, 1))[0], 0.0)  # havada
+
+    def test_world(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for angle in ANGLES:
+                root = ET.parse(generate(angle, output=folder)).getroot()
+                model = root.find("world/model[@name='vacuum_climb']")
+                self.assertEqual(len(model.findall(".//collision[@name='rolling_track_envelope']")), 4)
+                self.assertEqual(model.findtext("plugin/module_name"), "ramp_system")
+                self.assertFalse(root.findall(".//mimic"))
+            cad = ET.parse(generate(90, output=folder)).getroot()
+            short = ET.parse(generate(90, nose="kisa", output=folder)).getroot()
+            path = ".//link[@name='camera_link']/collision"
+            self.assertTrue(cad.findall(path))
+            self.assertFalse(short.findall(path))
+
+    def test_deadman_stops_tracks_and_keeps_vacuum(self):
+        pad = Gamepad()
+        pad.update(*pad_state())
+        pad.update(*pad_state(ly=1.0, ry=1.0))
+        self.assertEqual((pad.command()["left"], pad.command()["right"]), (0.0, 0.0))
+        pad.update(*pad_state(lb=1, l3=1, ly=1.0, ry=-1.0))
+        c = pad.command()
+        self.assertAlmostEqual(c["left"], V_MAX)
+        self.assertAlmostEqual(c["right"], -V_MAX)
+        self.assertEqual((c["front"], c["rear"]), (True, False))
+        pad.update(*pad_state(ly=1.0))
+        self.assertEqual(pad.command(), dict(left=0.0, right=0.0, front=True, rear=False))
+        pad.disconnect()
+        self.assertTrue(pad.command()["front"])
+
+    def test_stick_clicks_toggle_each_chamber(self):
+        pad = Gamepad()
+        pad.update(*pad_state(lb=1))
+        pad.update(*pad_state(lb=1, r3=1))
+        pad.update(*pad_state(lb=1, r3=1))  # basılı tutmak tekrar tetiklemez
+        self.assertEqual((pad.front, pad.rear), (False, True))
+        pad.update(*pad_state(lb=1))
+        pad.update(*pad_state(lb=1, r3=1))
+        self.assertFalse(pad.rear)
+        pad.update(*pad_state(l3=1))  # LB yokken yok sayılır
+        self.assertFalse(pad.front)
+
+    def test_short_message_disables(self):
+        pad = Gamepad()
+        pad.update(*pad_state(lb=1, ly=1.0))
+        pad.update([0.0, 1.0], [1])
+        self.assertEqual(pad.command()["left"], 0.0)
+
+    def test_motor_reaches_rated_torque_when_stalled(self):
+        motor = TrackMotor()
+        for _ in range(3000):
+            torque = motor.update(V_MAX, 0.0, 0.001)
+        self.assertAlmostEqual(torque, TORQUE)
+        for _ in range(3000):
+            torque = motor.update(0.0, 0.0, 0.001)
+        self.assertLessEqual(abs(torque), TORQUE)
+        self.assertGreater(PITCH_RADIUS, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

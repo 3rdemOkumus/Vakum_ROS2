@@ -79,7 +79,7 @@ launch_gui() {
     fi
     if [[ "$WORLD" == "$WS/12_cad_gazebo/cad_lab.sdf" ]]; then
         run_cad "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
-    elif [[ "$WORLD" == "$WS/13_autonomous_climb/.runtime/climb.sdf" ]]; then
+    elif [[ "$WORLD" == "$WS/13_autonomous_climb/.runtime/climb.sdf" || "$WORLD" == "$WS"/14_sharp_transition/.runtime/*/ramp.sdf ]]; then
         run_climb_gui "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
     else
         exec "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
@@ -217,6 +217,60 @@ case "${1:-}" in
     climb-check)
         exec python "$WS/13_autonomous_climb/physics.py"
         ;;
+    ramp30*|ramp60*|ramp90*)
+        # Ayri ayri 0->30, 0->60, 0->90 keskin gecis dunyalari (F310 ile elle surus).
+        if [[ ! "$1" =~ ^ramp(30|60|90)(-intel|-software|-server)?$ ]]; then
+            echo "Kullanim: rgz ramp30|ramp60|ramp90[-intel|-software|-server] [--burun kisa] [--radius M] [--mu K]" >&2; exit 2
+        fi
+        angle="${BASH_REMATCH[1]}"; mode="${BASH_REMATCH[2]#-}"
+        select_gz
+        RAMP="$WS/14_sharp_transition"
+        export GZ_SIM_RESOURCE_PATH="$WS/src${GZ_SIM_RESOURCE_PATH:+:$GZ_SIM_RESOURCE_PATH}"
+        export GZ_SIM_SYSTEM_PLUGIN_PATH="$RAMP${GZ_SIM_SYSTEM_PLUGIN_PATH:+:$GZ_SIM_SYSTEM_PLUGIN_PATH}"
+        export PYTHONPATH="$RAMP:$WS/13_autonomous_climb${PYTHONPATH:+:$PYTHONPATH}"
+        if ! "${GZ_RUN[@]}" python -c 'import sdformat; from gz.sim import Joint, Link, Model; from gz.math import Vector3d; from gz.transport import Node'; then
+            echo 'Gazebo Python API eksik. Once rgz ramp-deps.' >&2
+            exit 1
+        fi
+        WORLD=$("${GZ_RUN[@]}" python "$RAMP/world.py" "$angle" "${@:2}" | tail -n 1)
+        export RAMP_DIR="$(dirname -- "$WORLD")"
+        case "$mode" in
+            server) exec "${GZ[@]}" sim -s -r -v 4 "$WORLD" ;;
+            intel) unset QT_XCB_GL_INTEGRATION; launch_gui intel ;;
+            software) launch_gui software ;;
+            *) launch_gui ;;
+        esac
+        ;;
+    ramp-bridge)
+        select_bridge
+        exec "${BRIDGE_RUN[@]}" ros2 run ros_gz_bridge parameter_bridge \
+            '/climb/state@std_msgs/msg/String[gz.msgs.StringMsg' \
+            '/ramp/command@std_msgs/msg/String]gz.msgs.StringMsg'
+        ;;
+    ramp-joy)
+        exec pixi run ros2 run joy joy_node --ros-args -p deadzone:=0.05 -p autorepeat_rate:=20.0
+        ;;
+    ramp-teleop)
+        exec pixi run python "$WS/14_sharp_transition/teleop.py" "${@:2}"
+        ;;
+    ramp-deps)
+        select_gz
+        if [[ "$GZ_SOURCE" == "system PATH" ]]; then
+            echo "Sistem Gazebo icin Sim 10 Python, sdformat Python ve Transport 15 baglarini kur." >&2
+        else
+            pixi add --manifest-path "$GZ_SOURCE/pixi.toml" 'gz-sim-python=10.*' 'gz-transport-python=15.*' sdformat-python
+        fi
+        pixi add ros-lyrical-joy ros-lyrical-ros-gz-bridge
+        ;;
+    ramp-trial|ramp-matrix)
+        select_gz
+        script=trial.py; [[ "$1" == ramp-matrix ]] && script=matrix.py
+        export PYTHONPATH="$WS/14_sharp_transition:$WS/13_autonomous_climb${PYTHONPATH:+:$PYTHONPATH}"
+        exec "${GZ_RUN[@]}" python "$WS/14_sharp_transition/$script" "${@:2}"
+        ;;
+    ramp-test)
+        exec pixi run python "$WS/14_sharp_transition/test_ramp.py"
+        ;;
     cad-deps)
         select_gz
         if [[ "$GZ_SOURCE" == "system PATH" ]]; then
@@ -293,5 +347,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|ramp30|ramp60|ramp90|ramp-bridge|ramp-joy|ramp-teleop|ramp-deps|ramp-trial|ramp-matrix|ramp-test|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac
