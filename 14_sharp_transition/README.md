@@ -44,11 +44,19 @@ kola basmak gerekir. Joystick mesajı 0,5 s gelmezse (kablo çıkması, düğüm
 kapanması) paletler durur, basınç korunur; Gazebo tarafında da ayrı bir 0,5 s
 komut zaman aşımı vardır.
 
-Düğme numaraları F310'un arkasındaki anahtar **X** konumunda, Linux `joy`
-sürücüsüne göredir (LB=4, L3=9, R3=10, sol dikey eksen=1, sağ dikey eksen=4).
-D konumunda veya başka bir kumandada numaralar değişir: `rgz ramp-teleop --buttons`
-basılan düğme/eksen numaralarını yazdırır, `--lb 6 --l3 11` gibi parametrelerle
-eşleme değiştirilebilir.
+F310 Linux'te iki ayrı kimlikle görünür ve numaralar değişir; teleop bunu ilk `/joy`
+mesajının boyundan anlayıp eşlemeyi kendi seçiyor ve hangi modu bulduğunu yazdırıyor:
+
+| Mod | Kimlik | Eksen / düğme | Sağ kol dikey | LB | L3 | R3 |
+|---|---|---|---|---|---|---|
+| **X** (arkadaki anahtar X) | Logitech Gamepad F310 | 8 / 11 | eksen 4 | 4 | 9 | 10 |
+| **D** (anahtar D) | Logitech Dual Action | 6 / 12 | eksen 3 | 4 | 10 | 11 |
+
+D modunda eksen 4–5 D-pad'dir; X modunun eşlemesi kullanılırsa sağ palet sadece
+D-pad'e basınca kıpırdar ve oda düğmeleri bir numara kayar. Otomatik seçim yanılırsa
+`rgz ramp-teleop --mod x` veya `--mod d` ile sabitlenir. Başka bir kumandada
+`rgz ramp-teleop --buttons` basılan düğme/eksen numaralarını yazdırır,
+`--right-axis 3 --r3 11` gibi parametrelerle tek tek ezilebilir.
 
 ## Çalıştırma
 
@@ -185,12 +193,12 @@ kesinlik iddiası değil, güçlü bir uyarıdır.
 ## Doğrulama durumu
 
 ```bash
-python 14_sharp_transition/test_ramp.py     # 7 çevrimdışı test
+python 14_sharp_transition/test_ramp.py     # 9 çevrimdışı test
 ```
 
-Testler: keskin ve yuvarlatılmış profil geometrisi, köşede conta kaybı, üç açı
+Testler (9 adet): keskin ve yuvarlatılmış profil geometrisi, köşede conta kaybı, üç açı
 için dünya üretimi (link/joint sayısı, mimic yok, dört palet zarfı), `--burun kisa`
-kamera farkı, LB emniyeti (paletleri durdurur, vakumu korur), kol basışlarının
+kamera farkı, X ve D modlarının bulunması ve elle ezilmesi, LB emniyeti (paletleri durdurur, vakumu korur), kol basışlarının
 oda aç/kapat davranışı, eksik joystick mesajı, motorun takıldığında anma torkuna
 çıkması.
 

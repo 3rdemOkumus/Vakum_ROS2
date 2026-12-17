@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 from course import profile, segments, chamber_seal, start_x, tangent_length, ANGLES, LIP_HALF
 from drive import TrackMotor, TORQUE, PITCH_RADIUS
-from gamepad import Gamepad, V_MAX
+from gamepad import Gamepad, detect_layout, V_MAX
 from world import generate
 
 
@@ -15,6 +15,15 @@ def pad_state(lb=0, l3=0, r3=0, ly=0.0, ry=0.0):
     buttons = [0] * 11
     axes[1], axes[4] = ly, ry
     buttons[4], buttons[9], buttons[10] = lb, l3, r3
+    return axes, buttons
+
+
+def pad_state_d(lb=0, l3=0, r3=0, ly=0.0, ry=0.0):
+    """D (DirectInput) modu: 6 eksen, 12 dugme; sag kol dikey eksen 3."""
+    axes = [0.0] * 6
+    buttons = [0] * 12
+    axes[1], axes[3] = ly, ry
+    buttons[4], buttons[10], buttons[11] = lb, l3, r3
     return axes, buttons
 
 
@@ -81,6 +90,32 @@ class RampTests(unittest.TestCase):
         self.assertFalse(pad.rear)
         pad.update(*pad_state(l3=1))  # LB yokken yok sayılır
         self.assertFalse(pad.front)
+
+    def test_direct_input_mode_drives_right_track(self):
+        pad = Gamepad()
+        pad.update(*pad_state_d(lb=1, ly=1.0, ry=-1.0))
+        self.assertEqual(pad.layout, "d")
+        command = pad.command()
+        self.assertAlmostEqual(command["left"], V_MAX)
+        self.assertAlmostEqual(command["right"], -V_MAX)
+        pad.update(*pad_state_d(lb=1))
+        pad.update(*pad_state_d(lb=1, r3=1))
+        self.assertTrue(pad.rear)
+        self.assertFalse(pad.front)
+
+    def test_layout_detection_and_override(self):
+        self.assertEqual(detect_layout([0.0] * 8, [0] * 11), "x")
+        self.assertEqual(detect_layout([0.0] * 6, [0] * 12), "d")
+        forced = Gamepad(layout="x")
+        forced.update(*pad_state_d(lb=1, ry=-1.0))
+        self.assertEqual(forced.layout, "x")        # elle secilen mod degismez
+        self.assertEqual(forced.command()["right"], 0.0)
+        manual = Gamepad(right_axis=3)
+        manual.update(*pad_state_d(lb=1, ry=-1.0))
+        self.assertEqual(manual.layout, "d")
+        self.assertAlmostEqual(manual.command()["right"], -V_MAX)
+        with self.assertRaises(ValueError):
+            Gamepad(layout="f310")
 
     def test_short_message_disables(self):
         pad = Gamepad()

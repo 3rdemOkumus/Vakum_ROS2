@@ -1,4 +1,4 @@
-"""Logitech F310 eşlemesi (arkadaki anahtar X konumunda, Linux). ROS gerektirmez."""
+"""Logitech F310 eşlemesi (Linux `joy`). Arkadaki anahtar X veya D konumunda."""
 import math
 import sys
 from pathlib import Path
@@ -6,8 +6,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "13_autonomous_climb"))
 from physics import V_MAX
 
-DEFAULTS = dict(left_axis=1, right_axis=4, lb=4, l3=9, r3=10)
+# F310 iki ayrı kimlikle görünür ve eksen/düğme numaraları değişir:
+#   X (XInput, "Logitech Gamepad F310"): 8 eksen, 11 düğme. Sağ kol dikey = eksen 4.
+#   D (DirectInput, "Logitech Dual Action"): 6 eksen, 12 düğme. Sağ kol dikey = eksen 3;
+#     eksen 4-5 D-pad'dir, L3/R3 iki düğme kayar.
+LAYOUTS = dict(
+    x=dict(left_axis=1, right_axis=4, lb=4, l3=9, r3=10),
+    d=dict(left_axis=1, right_axis=3, lb=4, l3=10, r3=11),
+)
+DEFAULTS = LAYOUTS["x"]
 DEADZONE = 0.10
+
+
+def detect_layout(axes, buttons):
+    """Gelen /joy mesajının boyundan kumanda modunu seç."""
+    return "d" if len(buttons) >= 12 or len(axes) <= 6 else "x"
 
 
 def shape(value):
@@ -24,11 +37,17 @@ class Gamepad:
     DURUMU KORUNUR: duvardaki robot emniyet tuşu yüzünden bırakılmaz.
     """
 
-    def __init__(self, speed=V_MAX, **mapping):
+    def __init__(self, speed=V_MAX, layout=None, **mapping):
         unknown = set(mapping) - set(DEFAULTS)
         if unknown:
             raise ValueError(f"unknown mapping: {sorted(unknown)}")
-        self.map = dict(DEFAULTS, **mapping)
+        if layout is not None and layout not in LAYOUTS:
+            raise ValueError(f"layout must be one of {sorted(LAYOUTS)}")
+        # Elle verilen numaralar her zaman kazanır; gerisi moda göre doldurulur.
+        self.overrides = {name: value for name, value in mapping.items() if value is not None}
+        self.requested = layout
+        self.layout = layout
+        self.map = dict(LAYOUTS[layout or "x"], **self.overrides)
         self.speed = max(0.0, min(V_MAX, speed))
         self.front = False
         self.rear = False
@@ -37,6 +56,13 @@ class Gamepad:
         self.axes = (0.0, 0.0)
 
     def update(self, axes, buttons):
+        if self.requested is None:
+            found = detect_layout(axes, buttons)
+            if found != self.layout:
+                # Mod değişti: basılı duran düğmeler yeni basış sayılmasın.
+                self.layout = found
+                self.map = dict(LAYOUTS[found], **self.overrides)
+                self.previous = None
         m = self.map
         if (max(m["left_axis"], m["right_axis"]) >= len(axes)
                 or max(m["lb"], m["l3"], m["r3"]) >= len(buttons)):
@@ -56,6 +82,8 @@ class Gamepad:
 
     def disconnect(self):
         self.enabled = False
+        if self.requested is None:
+            self.layout = None
         self.previous = None
         self.axes = (0.0, 0.0)
 

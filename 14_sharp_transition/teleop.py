@@ -10,7 +10,7 @@ from rclpy.executors import ExternalShutdownException
 from sensor_msgs.msg import Joy
 from std_msgs.msg import String
 
-from gamepad import Gamepad, DEFAULTS, V_MAX
+from gamepad import Gamepad, LAYOUTS, DEFAULTS, V_MAX
 
 JOY_TIMEOUT = 0.5
 
@@ -19,10 +19,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--speed", type=float, default=V_MAX, help="tam kolda palet hızı, m/s")
     parser.add_argument("--buttons", action="store_true", help="basılan düğme/eksen numaralarını yazdır")
-    for name, value in DEFAULTS.items():
-        parser.add_argument("--" + name.replace("_", "-"), type=int, default=value)
+    parser.add_argument("--mod", choices=sorted(LAYOUTS), default=None,
+                        help="kumanda modu; verilmezse /joy mesajından bulunur")
+    for name in DEFAULTS:
+        parser.add_argument("--" + name.replace("_", "-"), type=int, default=None,
+                            help="eşlemeyi elle ez")
     args = parser.parse_args()
-    pad = Gamepad(args.speed, **{name: getattr(args, name) for name in DEFAULTS})
+    pad = Gamepad(args.speed, args.mod, **{name: getattr(args, name) for name in DEFAULTS})
 
     rclpy.init()
     node = rclpy.create_node("f310_ramp_teleop")
@@ -33,13 +36,20 @@ def main():
     file = path.open("w", newline="")
     writer = None
     last_joy = None
+    layout = None
     last_print = 0.0
     shown = None
 
     def on_joy(msg):
-        nonlocal last_joy, shown
+        nonlocal last_joy, shown, layout
         last_joy = time.monotonic()
         pad.update(list(msg.axes), list(msg.buttons))
+        if pad.layout != layout:
+            layout = pad.layout
+            node.get_logger().info(
+                f"Kumanda modu {layout.upper()} ({len(msg.axes)} eksen, {len(msg.buttons)} dugme): "
+                f"sag kol=eksen {pad.map['right_axis']}, LB={pad.map['lb']}, "
+                f"L3={pad.map['l3']}, R3={pad.map['r3']}. Yanlissa --buttons ile bak.")
         if args.buttons:
             view = ([i for i, b in enumerate(msg.buttons) if b],
                     [i for i, a in enumerate(msg.axes) if abs(a) > 0.5])
