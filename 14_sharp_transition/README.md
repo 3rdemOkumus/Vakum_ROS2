@@ -222,15 +222,89 @@ açık olduğu**:
 Yani 60°'de elle sürerken köşeye **yalnız R3 açıkken** (arka oda) girmek gerekiyor;
 gövde rampaya oturduktan sonra L3 ile ön oda da açılmalı.
 
+## Mafsallı gövde — 90° çıkıyor
+
+`--mafsal` ile gövdeyi ortadan ikiye bölüyorum ve aralarına motorlu bir menteşe
+koyuyorum (`waist.py`). CAD dosyalarına dokunmaz, yalnız üretilen dünya SDF'sini
+yeniden kurar:
+
+- **arka parça**: base_link'in arka yarısı + arka vakum odası + x = −0,09 (tahrikli)
+  ve −0,23 (pasif) kasnakları
+- **ön parça**: `front_body` + ön vakum odası + kamera + x = +0,09 (tahrikli) ve
+  +0,23 (pasif) kasnakları
+- **menteşe**: gövde merkezinde, kasnak mili yüksekliğinde (z = 0), −20°…+110°,
+  tork sınırı `--mafsal-tork` (varsayılan 12 Nm)
+
+Varsayımlar: dört motor (parça başına iki, mevcut NFP-36GP-3429-OEN ile aynı),
+gövde kütlesi/ataleti iki parçaya eşit bölündü, dört yeni kasnakla toplam kütle
+6,069 → **6,919 kg** oldu, menteşe konum kontrollü (60 Nm/rad, serbest modda 6 Nm/rad).
+Körüğün kendisi (TPU kılıf) modellenmedi; menteşe ve conta yükü taşıyor.
+
+### Geçiş manevrası
+
+Sıra kritik. İlk denememde robotu düz gövdeyle duvara yanaştırıp orada büktüm:
+olmadı, çünkü duvara dayanan robotun menteşesi duvardan 316 mm uzakta kalıyor ve
+ön parça yukarı bükülünce oda duvara değil havaya bakıyor. Doğru sıra şu:
+
+| Faz | Yapılan | Kayıttan |
+|---|---|---|
+| **BUK** | Arka oda açık, paletler durur, ön parça yüzey açısına kaldırılır | 1,5 → 4,9 s, ön parça 90,9° |
+| **YANAS** | Bükülü halde duvara yanaşılır, ön oda açık (değdiği an tutsun) | 11,1 s'te conta 1,00, basınç yükselmeye başlar |
+| **TIRMAN** | Ön oda duvarda tutarken menteşe yavaşça düzeltilir, paletler ilerler | 14,1 s'te arka oda zemini bırakır, gövde 8° → 88° |
+| | Her iki parça duvarda | 25 s'te gövde 90°, iki oda 5.000 Pa, düşey ilerleme 0,082 m/s |
+
+Ön parça duvara bükülünce conta ağzı duvara dik bakıyor ve hizalama tam oluyor;
+rijit gövdede imkânsız olan tek şey buydu.
+
+### Sonuçlar
+
+| Deneme | Sonuç |
+|---|---|
+| 90°, iki oda, menteşe 12 Nm | **ÇIKTI** — gövde 90°, duvarda 0,32 m, 24,6 s |
+| 90°, iki oda, menteşe 16 Nm | **ÇIKTI** (tepe tork 12,98 Nm) |
+| 90°, iki oda, menteşe 10 Nm | takıldı |
+| 90°, iki oda, menteşe 8 / 6 Nm | takıldı |
+| 90°, **yalnız arka oda** (ön oda duvarı tutmuyor) | takıldı |
+| 90°, **vakum yok** | devrildi — menteşe kalkarken robot geriye yattı |
+| 90°, iki oda, menteşe 12 Nm, **µ = 0,50** | takıldı |
+| 60°, iki oda, menteşe 12 Nm | **ÇIKTI** (tepe menteşe torku 4,87 Nm) |
+| 30°, iki oda, menteşe 12 Nm | **ÇIKTI** (4,87 Nm) |
+
+Tasarım için çıkan sayılar: **menteşe servosu 10–12 Nm arasında bir eşikte**
+(12 Nm çalışıyor, 10 Nm yetmiyor; tepe ihtiyaç ~13 Nm), palet motorları sınır
+içinde kalıyor (bir taraftaki iki motorun toplamı en çok 5,24 Nm, motor başına
+anma 3,332 Nm), sürtünme yine kritik (µ = 0,50'de 90° gitmiyor) ve **menteşeyi
+kaldırmadan önce arka oda mutlaka açık olmalı**, yoksa robot geriye devriliyor.
+
+### Elle sürüş
+
+Mafsallı dünyada F310'a iki kontrol daha eklendi:
+
+| Girdi | İşlev |
+|---|---|
+| **D-pad yukarı / aşağı** | Menteşe hedefini ±0,5 rad/s değiştirir (−20°…+110°) |
+| **RB** | Serbest mafsal (yumuşak mod): menteşe yüzeyi takip eder |
+
+```fish
+rgz ramp90-intel --mafsal          # ya da --mafsal-tork 16
+rgz ramp-trial 90 --mafsal         # joystick'siz otomatik manevra
+```
+
+Elle sürerken sıra aynı: R3 ile arka odayı aç → D-pad yukarı ile ön parçayı
+duvar açısına kaldır → L3 ile ön odayı aç → iki kolu ileri it → ön oda duvarda
+tutunca RB ile mafsalı serbest bırak ya da D-pad aşağı ile düzelt.
+
 ## Bu deneyin söylediği
 
 1. **30° keskin geçiş mevcut tasarımla sorunsuz.** Vakum bile gerekmiyor.
 2. **60° keskin geçiş sınırda ve oda yönetimine bağlı.** Geçişe girerken öndeki
    odanın kapatılması, rampaya oturunca tekrar açılması gerekiyor. Otonom
    kontrolcüde (V0.16) böyle bir "geçiş manevrası" yok; eklenmeli.
-3. **90° keskin geçiş rijit gövdeyle mümkün değil.** Daha güçlü motor, daha
+3. **90° keskin geçiş rijit gövdeyle mümkün değil, mafsallı gövdeyle mümkün.** Daha güçlü motor, daha
    yüksek vakum, daha yapışkan palet, büyütülmüş ön kasnak (2× ve 3×),
-   kısaltılmış burun ve yuvarlatılmış köşe — hiçbiri çözmüyor. Gövdenin köşede
+   kısaltılmış burun ve yuvarlatılmış köşe — hiçbiri çözmüyor. Gövdeyi ikiye
+   bölüp 12 Nm'lik bir menteşe koyunca ve ön odayı duvara yapıştırınca çıkıyor
+   (yukarıdaki mafsal bölümü). Gövdenin köşede
    bükülmesi gerekiyor — yani konuştuğumuz **mafsallı/körüklü alt şasi** bu
    deneyde doğrudan gerekçelendi. Aynı şekilde kavisli yüzeylerde de odaların
    yüzeyi takip edebilmesi için gövdenin bölünmesi gerekiyor.
@@ -244,15 +318,19 @@ kesinlik iddiası değil, güçlü bir uyarıdır.
 ## Doğrulama durumu
 
 ```bash
-python 14_sharp_transition/test_ramp.py     # 11 çevrimdışı test
+python 14_sharp_transition/test_ramp.py     # 12 çevrimdışı test
 ```
 
-Testler (11 adet): keskin ve yuvarlatılmış profil geometrisi, köşede conta kaybı, üç açı
+Testler (12 adet): keskin ve yuvarlatılmış profil geometrisi, köşede conta kaybı, üç açı
 için dünya üretimi (link/joint sayısı, mimic yok, dört palet zarfı), `--burun kisa`
 kamera farkı, X ve D modlarının bulunması ve elle ezilmesi, LB emniyeti (paletleri durdurur, vakumu korur), kol basışlarının
 oda aç/kapat davranışı, eksik joystick mesajı, motorun takıldığında anma torkuna
 çıkması, büyütülmüş ön kasnağın geometrisi (yarıçap, mil yüksekliği, tork sınırı)
-ve kasnak oranlı palet kuvveti.
+ve kasnak oranlı palet kuvveti, D-pad ile menteşe hedefi ve RB ile serbest mafsal.
+
+Mafsallı gövdede ayrıca: dünya kurulumu (17 link, 16 eklem, 6,919 kg), dört
+motorlu sürüş, menteşe servosu, otomatik geçiş manevrasının dört fazı ve
+D-pad/RB ile elle menteşe kontrolü canlı Gazebo'da denendi.
 
 Canlı Gazebo tarafında ayrıca doğruladıklarım: dünyanın üç açıda da açılması,
 komut/telemetri yolunun çalışması, yerinde dönüş, komut kesilince paletlerin

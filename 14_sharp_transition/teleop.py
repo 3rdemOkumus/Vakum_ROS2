@@ -42,14 +42,16 @@ def main():
 
     def on_joy(msg):
         nonlocal last_joy, shown, layout
-        last_joy = time.monotonic()
-        pad.update(list(msg.axes), list(msg.buttons))
+        now = time.monotonic()
+        pad.update(list(msg.axes), list(msg.buttons), min(0.2, now - (last_joy or now - 0.05)))
+        last_joy = now
         if pad.layout != layout:
             layout = pad.layout
             node.get_logger().info(
                 f"Kumanda modu {layout.upper()} ({len(msg.axes)} eksen, {len(msg.buttons)} dugme): "
                 f"sag kol=eksen {pad.map['right_axis']}, LB={pad.map['lb']}, "
-                f"L3={pad.map['l3']}, R3={pad.map['r3']}. Yanlissa --buttons ile bak.")
+                f"L3={pad.map['l3']}, R3={pad.map['r3']}, D-pad dikey=eksen "
+                f"{pad.map['hinge_axis']}. Yanlissa --buttons ile bak.")
         if args.buttons:
             view = ([i for i, b in enumerate(msg.buttons) if b],
                     [i for i, a in enumerate(msg.axes) if abs(a) > 0.5])
@@ -73,7 +75,10 @@ def main():
                     f"x={a['x']:.2f} z={a['z']:.2f} | palet={a['cmd_left']:.3f}/{a['cmd_right']:.3f} "
                     f"v={a['v']:.3f} | on oda={'ACIK' if a['vac_front'] else 'kapali'} "
                     f"{a['p_front']:.0f}Pa | arka oda={'ACIK' if a['vac_rear'] else 'kapali'} "
-                    f"{a['p_rear']:.0f}Pa | tork={a['torque_left']:.2f}/{a['torque_right']:.2f}")
+                    f"{a['p_rear']:.0f}Pa | tork={a['torque_left']:.2f}/{a['torque_right']:.2f}"
+                    + (f" | mafsal={a['waist_deg']:.0f}°/{a['waist_hedef_deg']:.0f}° "
+                       f"{a['waist_torque']:+.1f}Nm{' SERBEST' if a['waist_soft'] else ''}"
+                       if abs(a.get('waist_deg', 0)) > 0.05 or pad.hinge else ""))
         except (ValueError, KeyError, TypeError) as error:
             node.get_logger().error(f"Invalid state: {error}")
 

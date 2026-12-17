@@ -10,20 +10,20 @@ from gamepad import Gamepad, detect_layout, V_MAX
 from world import generate, RADIUS, TORQUE
 
 
-def pad_state(lb=0, l3=0, r3=0, ly=0.0, ry=0.0):
+def pad_state(lb=0, l3=0, r3=0, ly=0.0, ry=0.0, dpad=0.0, rb=0):
     axes = [0.0] * 8
     buttons = [0] * 11
-    axes[1], axes[4] = ly, ry
-    buttons[4], buttons[9], buttons[10] = lb, l3, r3
+    axes[1], axes[4], axes[7] = ly, ry, dpad
+    buttons[4], buttons[5], buttons[9], buttons[10] = lb, rb, l3, r3
     return axes, buttons
 
 
-def pad_state_d(lb=0, l3=0, r3=0, ly=0.0, ry=0.0):
-    """D (DirectInput) modu: 6 eksen, 12 dugme; sag kol dikey eksen 3."""
+def pad_state_d(lb=0, l3=0, r3=0, ly=0.0, ry=0.0, dpad=0.0, rb=0):
+    """D (DirectInput) modu: 6 eksen, 12 dugme; sag kol dikey eksen 3, D-pad eksen 5."""
     axes = [0.0] * 6
     buttons = [0] * 12
-    axes[1], axes[3] = ly, ry
-    buttons[4], buttons[10], buttons[11] = lb, l3, r3
+    axes[1], axes[3], axes[5] = ly, ry, -dpad
+    buttons[4], buttons[5], buttons[10], buttons[11] = lb, rb, l3, r3
     return axes, buttons
 
 
@@ -103,9 +103,26 @@ class RampTests(unittest.TestCase):
         self.assertAlmostEqual(c["right"], -V_MAX)
         self.assertEqual((c["front"], c["rear"]), (True, False))
         pad.update(*pad_state(ly=1.0))
-        self.assertEqual(pad.command(), dict(left=0.0, right=0.0, front=True, rear=False))
+        self.assertEqual(pad.command(), dict(left=0.0, right=0.0, front=True, rear=False,
+                                             waist=0.0, waist_soft=False))
         pad.disconnect()
         self.assertTrue(pad.command()["front"])
+
+    def test_hinge_from_dpad(self):
+        for state in (pad_state, pad_state_d):
+            pad = Gamepad()
+            pad.update(*state(lb=1))
+            for _ in range(20):                      # D-pad yukarı 1 s basılı
+                pad.update(*state(lb=1, dpad=1.0), dt=0.05)
+            self.assertAlmostEqual(pad.command()["waist"], 0.5, places=2)
+            for _ in range(60):                      # aşağı: alt sınırda durur
+                pad.update(*state(lb=1, dpad=-1.0), dt=0.05)
+            self.assertAlmostEqual(pad.command()["waist"], -0.35, places=2)
+            pad.update(*state(dpad=1.0), dt=0.05)    # LB yokken kıpırdamaz
+            self.assertAlmostEqual(pad.command()["waist"], -0.35, places=2)
+            pad.update(*state(lb=1))
+            pad.update(*state(lb=1, rb=1))
+            self.assertTrue(pad.command()["waist_soft"])
 
     def test_stick_clicks_toggle_each_chamber(self):
         pad = Gamepad()

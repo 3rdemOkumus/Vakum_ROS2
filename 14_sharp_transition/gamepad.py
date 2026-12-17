@@ -11,11 +11,13 @@ from physics import V_MAX
 #   D (DirectInput, "Logitech Dual Action"): 6 eksen, 12 düğme. Sağ kol dikey = eksen 3;
 #     eksen 4-5 D-pad'dir, L3/R3 iki düğme kayar.
 LAYOUTS = dict(
-    x=dict(left_axis=1, right_axis=4, lb=4, l3=9, r3=10),
-    d=dict(left_axis=1, right_axis=3, lb=4, l3=10, r3=11),
+    x=dict(left_axis=1, right_axis=4, lb=4, l3=9, r3=10, hinge_axis=7, hinge_sign=1, rb=5),
+    d=dict(left_axis=1, right_axis=3, lb=4, l3=10, r3=11, hinge_axis=5, hinge_sign=-1, rb=5),
 )
 DEFAULTS = LAYOUTS["x"]
 DEADZONE = 0.10
+HINGE_MIN, HINGE_MAX = -0.35, 1.92   # rad; menteşe sınırları (SDF ile aynı)
+HINGE_RATE = 0.5                      # rad/s, D-pad basılı tutuldukça
 
 
 def detect_layout(axes, buttons):
@@ -51,11 +53,13 @@ class Gamepad:
         self.speed = max(0.0, min(V_MAX, speed))
         self.front = False
         self.rear = False
+        self.hinge = 0.0
+        self.hinge_soft = False
         self.enabled = False
         self.previous = None
         self.axes = (0.0, 0.0)
 
-    def update(self, axes, buttons):
+    def update(self, axes, buttons, dt=0.05):
         if self.requested is None:
             found = detect_layout(axes, buttons)
             if found != self.layout:
@@ -64,11 +68,11 @@ class Gamepad:
                 self.map = dict(LAYOUTS[found], **self.overrides)
                 self.previous = None
         m = self.map
-        if (max(m["left_axis"], m["right_axis"]) >= len(axes)
-                or max(m["lb"], m["l3"], m["r3"]) >= len(buttons)):
+        if (max(m["left_axis"], m["right_axis"], m["hinge_axis"]) >= len(axes)
+                or max(m["lb"], m["l3"], m["r3"], m["rb"]) >= len(buttons)):
             self.enabled = False
             return
-        now = (bool(buttons[m["l3"]]), bool(buttons[m["r3"]]))
+        now = (bool(buttons[m["l3"]]), bool(buttons[m["r3"]]), bool(buttons[m["rb"]]))
         self.enabled = bool(buttons[m["lb"]])
         # İlk mesajda basılı duran düğme "yeni basış" sayılmaz.
         previous = self.previous if self.previous is not None else now
@@ -77,8 +81,13 @@ class Gamepad:
                 self.front = not self.front
             if now[1] and not previous[1]:
                 self.rear = not self.rear
+            if now[2] and not previous[2]:
+                self.hinge_soft = not self.hinge_soft
         self.previous = now
         self.axes = (shape(axes[m["left_axis"]]), shape(axes[m["right_axis"]]))
+        pad = axes[m["hinge_axis"]] * m["hinge_sign"] if self.enabled else 0.0
+        if math.isfinite(pad) and abs(pad) > 0.5:
+            self.hinge = min(HINGE_MAX, max(HINGE_MIN, self.hinge + math.copysign(HINGE_RATE * dt, pad)))
 
     def disconnect(self):
         self.enabled = False
@@ -89,4 +98,5 @@ class Gamepad:
 
     def command(self):
         k = self.speed if self.enabled else 0.0
-        return dict(left=k * self.axes[0], right=k * self.axes[1], front=self.front, rear=self.rear)
+        return dict(left=k * self.axes[0], right=k * self.axes[1], front=self.front, rear=self.rear,
+                    waist=self.hinge, waist_soft=self.hinge_soft)

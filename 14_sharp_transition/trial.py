@@ -16,6 +16,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "13_autonomous_climb"))
 from course import ANGLES, tangent_length
 from world import generate, runtime_dir, NOSES, FRONT_SCALE
+from waist import HINGE_EFFORT
 from physics import V_MAX, MU
 
 VACUUM = {"yok": (False, False), "ikisi": (True, True), "on": (True, False), "arka": (False, True)}
@@ -47,16 +48,19 @@ def classify(history, angle, radius=0.0):
     return "TAKILDI", history
 
 
-def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU, front_scale=FRONT_SCALE, speed=V_MAX):
+def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU, front_scale=FRONT_SCALE, speed=V_MAX,
+        waist=False, hinge_effort=HINGE_EFFORT, gait=True):
     seconds = seconds or (45.0 + 25.0 * radius)
-    folder = runtime_dir(angle, radius, nose, mu, front_scale).with_name(
+    folder = runtime_dir(angle, radius, nose, mu, front_scale, waist).with_name(
         f"trial{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}"
-        f"_k{round(front_scale * 100)}_v{round(speed * 1000)}_{vacuum}")
+        f"_k{round(front_scale * 100)}_v{round(speed * 1000)}"
+        f"{'_mafsal' + str(round(hinge_effort)) if waist else ''}_{vacuum}")
     (folder / "history.jsonl").unlink(missing_ok=True)
-    world = generate(angle, radius, nose, rtf=0.0, output=folder, mu=mu, front_scale=front_scale)
+    world = generate(angle, radius, nose, rtf=0.0, output=folder, mu=mu, front_scale=front_scale,
+                     waist=waist, hinge_effort=hinge_effort)
     env = environment(folder)
     front, rear = VACUUM[vacuum]
-    env["RAMP_SCRIPT"] = json.dumps(dict(front=front, rear=rear, speed=speed))
+    env["RAMP_SCRIPT"] = json.dumps(dict(front=front, rear=rear, speed=speed, gait=waist and gait))
     with (folder / "gazebo.log").open("w") as log:
         subprocess.run(["gz", "sim", "-s", "-r", "-v", "3", "--iterations", str(round(seconds * 1000)),
                         str(world)], env=env, stdout=log, stderr=subprocess.STDOUT, timeout=900, check=True)
@@ -67,12 +71,17 @@ def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU, front_scale=
     result, used = classify(history, angle, radius)
     a = math.radians(angle)
     summary = dict(
-        angle=angle, vacuum=vacuum, nose=nose, radius=radius, mu=mu, front_scale=front_scale, speed=speed, result=result,
+        angle=angle, vacuum=vacuum, nose=nose, radius=radius, mu=mu, front_scale=front_scale, speed=speed, waist=waist,
+        hinge_effort=hinge_effort if waist else None, result=result,
         sim_s=round(used[-1]["t"], 1),
         max_pitch=round(max(h["pitch"] for h in used), 1),
         end_pitch=round(used[-1]["pitch"], 1),
         along_ramp_m=round(used[-1]["x"] * math.cos(a) + used[-1]["z"] * math.sin(a), 3),
         max_torque=round(max(max(abs(h["torque_left"]), abs(h["torque_right"])) for h in used), 2),
+        max_front_pitch=round(max(h["front_pitch"] for h in used), 1),
+        max_waist_deg=round(max(h["waist_deg"] for h in used), 1),
+        max_waist_torque=round(max(abs(h["waist_torque"]) for h in used), 2),
+        phase=used[-1]["phase"],
     )
     (folder / "summary.json").write_text(json.dumps(summary))
     return summary
@@ -89,5 +98,8 @@ if __name__ == "__main__":
     parser.add_argument("--on-kasnak", type=float, default=FRONT_SCALE, dest="front_scale",
                         help="ön kasnak yarıçapı arka kasnağın kaç katı")
     parser.add_argument("--hiz", type=float, default=V_MAX, dest="speed", help="palet hızı, m/s")
+    parser.add_argument("--mafsal", action="store_true", help="iki parçalı gövde")
+    parser.add_argument("--mafsal-tork", type=float, default=HINGE_EFFORT, dest="hinge_effort")
     args = parser.parse_args()
-    print(json.dumps(run(args.angle, args.vakum, args.burun, args.radius, args.sure, args.mu, args.front_scale, args.speed)), flush=True)
+    print(json.dumps(run(args.angle, args.vakum, args.burun, args.radius, args.sure, args.mu, args.front_scale, args.speed,
+                          args.mafsal, args.hinge_effort)), flush=True)

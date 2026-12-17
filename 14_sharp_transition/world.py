@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "13_autonomous_climb"))
 import importlib.util
 from physics import MU, TORQUE, OMEGA, RADIUS
 from course import ANGLES, WIDTH, profile, segments, start_x
+from waist import articulate, total_mass, HINGE_EFFORT
 
 # 13_autonomous_climb/generate.py yardımcıları; ad çakışmasın diye yoluyla yüklenir.
 _spec = importlib.util.spec_from_file_location("climb_generate", ROOT / "13_autonomous_climb" / "generate.py")
@@ -23,9 +24,9 @@ NOSES = ("cad", "kisa")
 FRONT_SCALE = 1.0   # ön kasnak / arka kasnak yarıçap oranı
 
 
-def runtime_dir(angle, radius=0.0, nose="cad", mu=MU, front_scale=FRONT_SCALE):
-    return (HERE / ".runtime" /
-            f"ramp{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}_k{round(front_scale * 100)}")
+def runtime_dir(angle, radius=0.0, nose="cad", mu=MU, front_scale=FRONT_SCALE, waist=False):
+    return (HERE / ".runtime" / f"ramp{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}"
+            f"_k{round(front_scale * 100)}{'_mafsal' if waist else ''}")
 
 
 def add_surface(link, segs, mu=MU):
@@ -133,7 +134,8 @@ def shorten_nose(model):
                 size.text = f"{min(x, 0.51)} {y} {z}"
 
 
-def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU, front_scale=FRONT_SCALE):
+def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU, front_scale=FRONT_SCALE,
+             waist=False, hinge_effort=HINGE_EFFORT):
     if nose not in NOSES:
         raise ValueError(f"nose must be one of {NOSES}")
     if not math.isfinite(rtf) or not 0 <= rtf <= 20:
@@ -143,9 +145,11 @@ def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU, front_s
     if not 1.0 <= front_scale <= 4.0:
         raise ValueError("front_scale must be 1.0..4.0")
     segs = segments(profile(angle, radius))
-    out = Path(output) if output else runtime_dir(angle, radius, nose, mu, front_scale)
+    out = Path(output) if output else runtime_dir(angle, radius, nose, mu, front_scale, waist)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "course.json").write_text(json.dumps(dict(angle=angle, radius=radius, nose=nose, mu=mu, front_scale=front_scale)))
+    (out / "course.json").write_text(json.dumps(dict(angle=angle, radius=radius, nose=nose, mu=mu,
+                                          front_scale=front_scale, waist=waist,
+                                          hinge_effort=hinge_effort)))
 
     model = ET.parse(ROOT / "src/vacuum_cad_description/model.sdf").getroot().find("model")
     model.set("name", "vacuum_climb")       # climb_pads.py hareketli pabuçları bu adla bulur
@@ -175,6 +179,11 @@ def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU, front_s
             for mimic in axis.findall("mimic"):
                 axis.remove(mimic)
     fit_camera_collision(model)
+    if waist:
+        if not 1.0 <= hinge_effort <= 100.0:
+            raise ValueError("hinge_effort must be 1..100 Nm")
+        articulate(model, TORQUE, OMEGA, hinge_effort)
+        print(f"mafsalli govde: {total_mass(model):.3f} kg", file=sys.stderr)
     if front_scale != 1.0:
         enlarge_front_pulley(model, front_scale)
     if nose == "kisa":
@@ -219,5 +228,10 @@ if __name__ == "__main__":
     parser.add_argument("--mu", type=float, default=MU, help="sürtünme katsayısı (ölçülmedi)")
     parser.add_argument("--on-kasnak", type=float, default=FRONT_SCALE, dest="front_scale",
                         help="ön kasnak yarıçapı arka kasnağın kaç katı (2 = iki kat)")
+    parser.add_argument("--mafsal", action="store_true",
+                        help="gövdeyi ikiye bölüp aralarına motorlu menteşe koy")
+    parser.add_argument("--mafsal-tork", type=float, default=HINGE_EFFORT, dest="hinge_effort",
+                        help="menteşe servosunun tork sınırı, Nm")
     args = parser.parse_args()
-    print(generate(args.angle, args.radius, args.burun, args.rtf, mu=args.mu, front_scale=args.front_scale))
+    print(generate(args.angle, args.radius, args.burun, args.rtf, mu=args.mu, front_scale=args.front_scale,
+                   waist=args.mafsal, hinge_effort=args.hinge_effort))

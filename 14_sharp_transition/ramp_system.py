@@ -23,7 +23,13 @@ from gz.msgs.stringmsg_pb2 import StringMsg
 from physics import AREA, ETA_NORMAL, PRESSURE, DRAG, V_MAX, PITCH_RADIUS
 from course import profile, segments, chamber_seal, LIP_Z, LIP_HALF
 from drive import TrackMotor, belt_force
+from waist import HINGE, FRONT_BODY, HINGE_EFFORT
 
+WAIST_KP = 60.0        # Nm/rad, konum tutma
+WAIST_KP_SOFT = 6.0    # Nm/rad, yüzeyi takip eden yumuşak mod
+WAIST_KD = 8.0         # Nm/(rad/s)
+WAIST_RATE = 0.6       # rad/s, servo hedefinin değişme hızı
+WAIST_STRAIGHTEN = 0.12  # rad/s, tırmanırken mafsalın düzelme hızı
 WATCHDOG = 0.5  # s; komut kesilirse paletler durur, vakum olduğu gibi kalır
 
 
@@ -33,24 +39,42 @@ def clamp(value, low, high):
 
 class RampSystem:
     def configure(self, entity, sdf, ecm, event_mgr):
+        # trial.py için: komut yerine sim saatiyle sürülen betik.
+        script = os.environ.get("RAMP_SCRIPT")
+        self.script = json.loads(script) if script else None
+        folder = Path(os.environ["RAMP_DIR"])
+        self.history = (folder / "history.jsonl").open("w") if script else None
+        self.config = config = json.loads((folder / "course.json").read_text())
+        self.segments = segments(profile(config["angle"], config["radius"]))
+        self.front_ratio = float(config.get("front_scale", 1.0))
+        self.ramp_angle = math.radians(config["angle"])
+
         model = Model(entity)
         self.base = Link(model.link_by_name(ecm, "base_link"))
         self.base.enable_velocity_checks(ecm)
         self.chambers = [Link(model.link_by_name(ecm, "vacuum_" + side)) for side in ("front", "rear")]
-        self.joints = [Joint(model.joint_by_name(ecm, side + "_rear_wheel_joint")) for side in ("left", "right")]
-        self.front_joints = [Joint(model.joint_by_name(ecm, side + "_front_wheel_joint")) for side in ("left", "right")]
-        for j in self.joints + self.front_joints:
-            j.enable_velocity_check(ecm)
-            j.enable_position_check(ecm)
-        # trial.py için: {"front": bool, "rear": bool}. Komutlar yerine sim saatiyle sürülür.
-        script = os.environ.get("RAMP_SCRIPT")
-        self.script = json.loads(script) if script else None
-        self.history = (Path(os.environ["RAMP_DIR"]) / "history.jsonl").open("w") if script else None
-        config = json.loads((Path(os.environ["RAMP_DIR"]) / "course.json").read_text())
-        self.config = config
-        self.segments = segments(profile(config["angle"], config["radius"]))
-        self.front_ratio = float(config.get("front_scale", 1.0))
-        self.motors = [TrackMotor(), TrackMotor()]
+        self.waist = None
+        if config.get("waist"):
+            # Her parçada bir tahrikli, bir pasif kasnak: dört motor varsayımı.
+            names = [[(f"{side}_{seg}_drive_wheel_joint", f"{side}_{seg}_wheel_joint")
+                      for seg in ("rear", "front")] for side in ("left", "right")]
+            self.waist = Joint(model.joint_by_name(ecm, HINGE))
+            self.waist.enable_velocity_check(ecm)
+            self.waist.enable_position_check(ecm)
+            self.front_body = Link(model.link_by_name(ecm, FRONT_BODY))
+            self.front_body.enable_velocity_checks(ecm)
+        else:
+            names = [[(f"{side}_rear_wheel_joint", f"{side}_front_wheel_joint")]
+                     for side in ("left", "right")]
+        self.pairs = [[(Joint(model.joint_by_name(ecm, drive)), Joint(model.joint_by_name(ecm, passive)))
+                       for drive, passive in side] for side in names]
+        for side in self.pairs:
+            for pair in side:
+                for joint in pair:
+                    joint.enable_velocity_check(ecm)
+                    joint.enable_position_check(ecm)
+        self.motors = [[TrackMotor() for _ in side] for side in self.pairs]
+        self.hinge_effort = float(config.get("hinge_effort", HINGE_EFFORT))
         self.lock = threading.Lock()
         self.reset_state()
         self.node = Node()
@@ -60,13 +84,20 @@ class RampSystem:
         print(f"RAMP {config['angle']}°: two tracks / two chambers ready", flush=True)
 
     def reset_state(self):
-        for motor in self.motors:
-            motor.reset()
+        for side in self.motors:
+            for motor in side:
+                motor.reset()
         with self.lock:
             self.speed = [0.0, 0.0]
             self.vacuum = [False, False]
+            self.waist_target = 0.0
+            self.waist_soft = False
             self.last_command = -math.inf
+        self.waist_cmd = 0.0
+        self.phase = "YAKLAS" if self.script else "ELLE"
+        self.phase_since = 0.0
         self.pressure = [0.0, 0.0]
+        self.sealed = False
         self.belt = [0.0, 0.0]
         self.last_pub = -math.inf
 
@@ -82,7 +113,55 @@ class RampSystem:
         with self.lock:
             self.speed = [clamp(left, -V_MAX, V_MAX), clamp(right, -V_MAX, V_MAX)]
             self.vacuum = [front, rear]
+            self.waist_target = clamp(float(data.get("waist", 0.0)), -0.35, 1.92)
+            self.waist_soft = data.get("waist_soft") is True
             self.last_command = time.monotonic()
+
+    def front_pitch(self, ecm):
+        """Ön parçanın yere göre eğimi (mafsalsız gövdede gövdeyle aynı)."""
+        link = self.front_body if self.waist is not None else self.base
+        pose = link.world_pose(ecm)
+        if pose is None:
+            return 0.0
+        forward = pose.rot().rotate_vector(Vector3d(1, 0, 0))
+        return math.degrees(math.atan2(forward.z(), forward.x()))
+
+    def set_phase(self, name, t):
+        if name != self.phase:
+            self.phase = name
+            self.phase_since = t
+            print(f"RAMP {name} @ {t:.1f}s", flush=True)
+
+    def run_script(self, t, velocity, forward):
+        """Otomatik geçiş manevrası (mafsallı gövde).
+
+        Sıra önemli: ön parça duvara VARMADAN bükülmeli. Düz gövdeyle yanaşırsan
+        gövdenin kendisi robotu duvardan uzak tutar ve conta duvara hiç ulaşmaz.
+        """
+        speed = float(self.script.get("speed", V_MAX))
+        front, rear = self.script["front"], self.script["rear"]
+        if not self.script.get("gait"):
+            return ([speed, speed] if t >= 1.5 else [0.0, 0.0]), [front, rear], 0.0, False
+        along = velocity.x() * forward.x() + velocity.z() * forward.z()
+        if t < 1.5:
+            return [0.0, 0.0], [False, rear], 0.0, False
+        if self.phase in ("WAIT", "ELLE", "YAKLAS", "BUK"):
+            if self.phase != "BUK":
+                self.set_phase("BUK", t)
+            # Ön parçayı yüzey açısına kaldır; paletler dursun.
+            if abs(self.waist_cmd - self.ramp_angle) < 0.02:
+                self.set_phase("YANAS", t)
+            return [0.0, 0.0], [False, rear], self.ramp_angle, False
+        if self.phase == "YANAS":
+            # Bükülü halde duvara yanaş; ön oda açık ki değdiği an tutsun.
+            if self.pressure[0] > 3000 and self.sealed:
+                self.set_phase("TIRMAN", t)
+            elif t - self.phase_since > 25:
+                self.set_phase("TIRMAN", t)   # tutmadı; yine de dene, kayda girsin
+            return [speed, speed], [front, rear], self.ramp_angle, False
+        # TIRMAN: ön oda duvarda tutarken mafsalı yavaşça düzelt, paletler ilerlesin.
+        straighten = max(0.0, self.ramp_angle - WAIST_STRAIGHTEN * (t - self.phase_since))
+        return [speed, speed], [front, rear], straighten, False
 
     def pre_update(self, info, ecm):
         if info.paused:
@@ -105,10 +184,9 @@ class RampSystem:
             stale = time.monotonic() - self.last_command > WATCHDOG
         if stale:
             speed = [0.0, 0.0]
+        waist_target, waist_soft = self.waist_target, self.waist_soft
         if self.script:
-            target = float(self.script.get("speed", V_MAX))
-            speed = [target, target] if t >= 1.5 else [0.0, 0.0]  # önce vakum oluşsun
-            vacuum = [self.script["front"], self.script["rear"]]
+            speed, vacuum, waist_target, waist_soft = self.run_script(t, velocity, forward)
             stale = False
 
         effective, gaps, qualities, angles = [], [], [], []
@@ -130,6 +208,8 @@ class RampSystem:
             force = ETA_NORMAL * AREA * ep
             if force > 0:
                 link.add_world_force(ecm, Vector3d(force * math.sin(theta), 0, -force * math.cos(theta)))
+            if i == 0:
+                self.sealed = quality >= 0.5
             effective.append(ep)
             gaps.append(gap)
             qualities.append(quality)
@@ -145,24 +225,37 @@ class RampSystem:
                 link.add_world_force(ecm, Vector3d(f * tx, 0, f * tz))
 
         torques, rates = [], []
-        for i, joint in enumerate(self.joints):
-            front = self.front_joints[i]
-            values = joint.velocity(ecm)
-            if not values:
-                torques.append(0.0)
-                rates.append(0.0)
-                continue
-            omega = values[0]
-            torque = self.motors[i].update(speed[i], omega, dt)
-            # Pasif palet: arka kasnağın torku ön kasnağa aktarılır (ikinci motor yok).
-            rp, fp, fv = joint.position(ecm), front.position(ecm), front.velocity(ecm)
-            force = belt_force(rp[0], fp[0], omega, fv[0], self.front_ratio) if rp and fp and fv else 0.0
-            belt = force * PITCH_RADIUS
-            joint.set_force(ecm, [torque - belt])
-            front.set_force(ecm, [belt * self.front_ratio])
-            self.belt[i] += omega * PITCH_RADIUS * dt
-            torques.append(torque)
-            rates.append(omega)
+        for i, side in enumerate(self.pairs):
+            total, first = 0.0, 0.0
+            for segment, (drive, passive) in enumerate(side):
+                values = drive.velocity(ecm)
+                if not values:
+                    continue
+                omega = values[0]
+                torque = self.motors[i][segment].update(speed[i], omega, dt)
+                # Pasif kasnak kayışla sürülür; ikinci motor yok.
+                dp, pp, pv = drive.position(ecm), passive.position(ecm), passive.velocity(ecm)
+                force = belt_force(dp[0], pp[0], omega, pv[0], self.front_ratio) if dp and pp and pv else 0.0
+                belt = force * PITCH_RADIUS
+                drive.set_force(ecm, [torque - belt])
+                passive.set_force(ecm, [belt * self.front_ratio])
+                total += torque
+                if segment == 0:
+                    first = omega
+                    self.belt[i] += omega * PITCH_RADIUS * dt
+            torques.append(total)
+            rates.append(first)
+
+        self.waist_cmd += clamp(waist_target - self.waist_cmd, -WAIST_RATE * dt, WAIST_RATE * dt)
+        waist_angle, waist_rate, waist_torque = 0.0, 0.0, 0.0
+        if self.waist is not None:
+            position, rate = self.waist.position(ecm), self.waist.velocity(ecm)
+            if position and rate:
+                waist_angle, waist_rate = position[0], rate[0]
+                gain = WAIST_KP_SOFT if waist_soft else WAIST_KP
+                waist_torque = clamp(gain * (self.waist_cmd - waist_angle) - WAIST_KD * waist_rate,
+                                     -self.hinge_effort, self.hinge_effort)
+                self.waist.set_force(ecm, [waist_torque])
 
         if t - self.last_pub >= 0.1:
             self.last_pub = t
@@ -181,6 +274,9 @@ class RampSystem:
                 torque_left=torques[0], torque_right=torques[1],
                 omega_left=rates[0], omega_right=rates[1],
                 belt_left=self.belt[0], belt_right=self.belt[1],
+                waist_deg=math.degrees(waist_angle), waist_hedef_deg=math.degrees(self.waist_cmd),
+                waist_torque=waist_torque, waist_soft=waist_soft,
+                front_pitch=self.front_pitch(ecm), phase=self.phase,
                 watchdog=stale), allow_nan=False)
             self.pub.publish(msg)
             if self.history:

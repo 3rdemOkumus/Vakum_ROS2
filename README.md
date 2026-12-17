@@ -38,11 +38,16 @@ V0.16 parkurunda her eğim değişimi 4 m yarıçaplı kavise yayılıyordu. Bu 
 **Logitech F310** ile elle sürüyorum: LB emniyet tuşu, sol/sağ kol sol/sağ palet,
 kollara basmak (L3/R3) ön/arka vakum odasını açıp kapatıyor.
 
-İlk sonuç: 30° keskin köşe vakumsuz bile aşılıyor; 60° yalnızca geçişe girerken
+Sonuçlar: 30° keskin köşe vakumsuz bile aşılıyor; 60° yalnızca geçişe girerken
 **ön oda kapatılırsa** aşılıyor; 90° keskin köşe rijit gövdeyle hiçbir vakum,
-sürtünme veya kavis yarıçapı birleşiminde aşılamıyor. Bu, alt şasideki mafsallı/
-körüklü bağlantı ihtiyacını doğrudan gösteriyor. Varsayımlar ve sınırlar
-deney notundadır; E0 üzerinde fiziksel F310 ile henüz denenmedi.
+sürtünme, kasnak çapı veya kavis yarıçapı birleşiminde aşılamıyor.
+
+Bunun üzerine gövdeyi ortadan ikiye bölüp aralarına motorlu menteşe koydum
+(`--mafsal`): ön parça duvar açısına bükülüp ön vakum odasını duvara
+yapıştırınca **90° dik duvara tırmandı**. Menteşe servosunun 10–12 Nm arasında
+bir eşiği var; arka oda açık olmadan menteşeyi kaldırmak robotu devirmiyor
+ama ön oda duvarı tutmazsa tırmanış olmuyor. Varsayımlar ve sınırlar deney
+notundadır; E0 üzerinde fiziksel F310 ile henüz denenmedi.
 
 [Deney kurulumu, kumanda eşlemesi, sonuç tabloları ve sınırlar](14_sharp_transition/README.md)
 
