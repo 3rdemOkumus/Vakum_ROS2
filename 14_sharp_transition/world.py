@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 import sys
+import copy
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -22,11 +23,14 @@ add, friction = _climb.add, _climb.friction
 
 NOSES = ("cad", "kisa")
 FRONT_SCALE = 1.0   # ön kasnak / arka kasnak yarıçap oranı
+FRONT_ANGLE = 0.0   # paletin ön yüzünün yerle yaptığı açı, derece (0 = düz palet)
+MID_X = 0.09        # ön yüz eğimliyken alt koşuyu düz tutan ara kasnak
 
 
-def runtime_dir(angle, radius=0.0, nose="cad", mu=MU, front_scale=FRONT_SCALE, waist=False):
+def runtime_dir(angle, radius=0.0, nose="cad", mu=MU, front_scale=FRONT_SCALE, waist=False,
+                front_angle=FRONT_ANGLE):
     return (HERE / ".runtime" / f"ramp{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}"
-            f"_k{round(front_scale * 100)}{'_mafsal' if waist else ''}")
+            f"_k{round(front_scale * 100)}_a{round(front_angle)}{'_mafsal' if waist else ''}")
 
 
 def add_surface(link, segs, mu=MU):
@@ -95,13 +99,64 @@ def fit_camera_collision(model):
                 add(add(add(c, "geometry"), "box"), "size", f"{x1 - x0:.5f} {2 * half} {z1 - z0:.5f}")
 
 
-def enlarge_front_pulley(model, scale):
-    """Ön kasnağı `scale` katına çıkarır; mili aynı oranda yükseltir ki palet altı düz kalsın.
+MAX_LIFT = 0.20     # ön kasnak milinin çıkabileceği azami yükseklik, m
 
-    Böylece paletin ön yüzü eğimli bir rampa olur. Kütleyi değiştirmiyorum,
-    yalnız dönme ataletini yarıçap karesiyle ölçekliyorum (varsayım).
+
+def wedge_lift(angle_deg, scale, reach):
+    """Paletin ön YÜZÜ istenen açıda olsun diye ön kasnak milinin yüksekliği.
+
+    İki kasnağın ortak teğeti yüzü verir: sin(mil açısı - yüz açısı) = (r2-r1)/mil arası.
+    Ön kasnağın x'i değişmez (şasi ve ön oda yerinde kalsın), yalnız yükselir.
     """
-    lift = (scale - 1) * RADIUS
+    target = math.radians(angle_deg)
+    gap = (scale - 1) * RADIUS
+    low, high = 0.0, 1.0
+    for _ in range(80):                      # ikiye bölme: açı yükseklikle tek yönlü artar
+        lift = (low + high) / 2
+        distance = math.hypot(reach, lift)
+        face = math.atan2(lift, reach) - math.asin(min(1.0, gap / distance))
+        low, high = (lift, high) if face < target else (low, lift)
+    return (low + high) / 2
+
+
+def front_wedge(model, scale, angle_deg):
+    """Ön kasnağı büyütür ve açı verilmişse yukarı kaldırıp paletin ön yüzünü rampa yapar.
+
+    angle_deg = 0: mil yalnız (scale-1)*RADIUS kadar yükselir, palet altı düz kalır.
+    angle_deg > 0: ön kasnak yerinde kalır ama yükselir; artık yere değmediği için
+    alt koşuyu düz tutmak üzere her tarafa x = MID_X'te bir ara kasnak eklenir.
+    Kütleyi değiştirmiyorum, dönme ataletini yarıçap karesiyle ölçekliyorum (varsayım).
+    """
+    links = {link.get("name"): link for link in model.findall("link")}
+    joints = {joint.get("name"): joint for joint in model.findall("joint")}
+    lift_front = True
+    if angle_deg > 0:
+        reach = 0.23 - MID_X                     # ara kasnak ile ön kasnak mili arası
+        lift = wedge_lift(angle_deg, scale, reach)
+        if lift > MAX_LIFT:
+            raise ValueError(f"{angle_deg:.0f}° ön yüz için mil {lift * 1000:.0f} mm "
+                             f"yükselmeli; sınır {MAX_LIFT * 1000:.0f} mm")
+        template = links["left_rear_wheel"]
+        wheel_joint = joints["left_rear_wheel_joint"]
+        for side, y in (("left", 0.1735), ("right", -0.1735)):
+            mid = copy.deepcopy(template)
+            mid.set("name", f"{side}_mid_wheel")
+            mid.find("pose").text = f"{MID_X} {y} 0 0 0 0"
+            for visual in mid.findall("visual"):
+                mid.remove(visual)
+            model.append(mid)
+            joint = copy.deepcopy(wheel_joint)
+            joint.set("name", f"{side}_mid_wheel_joint")
+            joint.find("child").text = f"{side}_mid_wheel"
+            joint.find("pose").set("relative_to", f"{side}_mid_wheel")
+            joint.find("pose").text = "0 0 0 0 0 0"
+            for mimic in joint.findall("axis/mimic"):
+                joint.find("axis").remove(mimic)
+            model.append(joint)
+            front = links[f"{side}_front_wheel"]
+            front.find("pose").text = f"0.23 {y} {lift:.6f} 0 0 0"
+        lift_front = False
+    lift = (scale - 1) * RADIUS if lift_front else 0.0
     for link in model.findall("link"):
         name = link.get("name")
         if name.endswith("_track"):
@@ -135,7 +190,7 @@ def shorten_nose(model):
 
 
 def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU, front_scale=FRONT_SCALE,
-             waist=False, hinge_effort=HINGE_EFFORT):
+             waist=False, hinge_effort=HINGE_EFFORT, front_angle=FRONT_ANGLE):
     if nose not in NOSES:
         raise ValueError(f"nose must be one of {NOSES}")
     if not math.isfinite(rtf) or not 0 <= rtf <= 20:
@@ -144,12 +199,17 @@ def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU, front_s
         raise ValueError("mu must be 0.05..2.0")
     if not 1.0 <= front_scale <= 4.0:
         raise ValueError("front_scale must be 1.0..4.0")
+    if not 0.0 <= front_angle <= 75.0:
+        raise ValueError("front_angle must be 0..75 degrees")
+    if front_angle > 0 and waist:
+        raise ValueError("eğimli ön yüz ile mafsal birlikte denenmedi")
     segs = segments(profile(angle, radius))
-    out = Path(output) if output else runtime_dir(angle, radius, nose, mu, front_scale, waist)
+    out = Path(output) if output else runtime_dir(angle, radius, nose, mu, front_scale, waist, front_angle)
     out.mkdir(parents=True, exist_ok=True)
     (out / "course.json").write_text(json.dumps(dict(angle=angle, radius=radius, nose=nose, mu=mu,
                                           front_scale=front_scale, waist=waist,
-                                          hinge_effort=hinge_effort)))
+                                          hinge_effort=hinge_effort, front_angle=front_angle,
+                                          wedge=front_angle > 0)))
 
     model = ET.parse(ROOT / "src/vacuum_cad_description/model.sdf").getroot().find("model")
     model.set("name", "vacuum_climb")       # climb_pads.py hareketli pabuçları bu adla bulur
@@ -184,8 +244,8 @@ def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU, front_s
             raise ValueError("hinge_effort must be 1..100 Nm")
         articulate(model, TORQUE, OMEGA, hinge_effort)
         print(f"mafsalli govde: {total_mass(model):.3f} kg", file=sys.stderr)
-    if front_scale != 1.0:
-        enlarge_front_pulley(model, front_scale)
+    if front_scale != 1.0 or front_angle > 0:
+        front_wedge(model, front_scale, front_angle)
     if nose == "kisa":
         shorten_nose(model)
     add(model, "pose", f"{start_x(angle, radius)} 0 {RADIUS + 0.001} 0 0 0")
@@ -228,10 +288,13 @@ if __name__ == "__main__":
     parser.add_argument("--mu", type=float, default=MU, help="sürtünme katsayısı (ölçülmedi)")
     parser.add_argument("--on-kasnak", type=float, default=FRONT_SCALE, dest="front_scale",
                         help="ön kasnak yarıçapı arka kasnağın kaç katı (2 = iki kat)")
+    parser.add_argument("--on-aci", type=float, default=FRONT_ANGLE, dest="front_angle",
+                        help="paletin ön yüzünün yerle yaptığı açı, derece (60 = dik burun)")
     parser.add_argument("--mafsal", action="store_true",
                         help="gövdeyi ikiye bölüp aralarına motorlu menteşe koy")
     parser.add_argument("--mafsal-tork", type=float, default=HINGE_EFFORT, dest="hinge_effort",
                         help="menteşe servosunun tork sınırı, Nm")
     args = parser.parse_args()
     print(generate(args.angle, args.radius, args.burun, args.rtf, mu=args.mu, front_scale=args.front_scale,
-                   waist=args.mafsal, hinge_effort=args.hinge_effort))
+                   waist=args.mafsal, hinge_effort=args.hinge_effort,
+                   front_angle=args.front_angle))

@@ -222,6 +222,38 @@ açık olduğu**:
 Yani 60°'de elle sürerken köşeye **yalnız R3 açıkken** (arka oda) girmek gerekiyor;
 gövde rampaya oturduktan sonra L3 ile ön oda da açılmalı.
 
+### Yükseltilmiş burun (eğimli palet ön yüzü) — denendi, ters tepiyor
+
+`--on-aci A` ön kasnağı yerinde bırakıp yukarı kaldırır, böylece paletin ön yüzü
+yerle A açısı yapar; kasnak artık yere değmediği için alt koşuyu düz tutmak üzere
+her tarafa x = +90 mm'de bir ara kasnak eklenir (kayışla sürülür).
+
+Ön kasnak iki kat (76 mm) iken mil yüksekliği: 20° için 91 mm, 30° için 125 mm,
+45° için 194 mm. **60° için 318 mm gerekiyor** (burun tepesi yerden 394 mm) —
+bu açıklıkta kurulabilir değil, araç 200 mm'de hata veriyor.
+
+| Deneme (ön kasnak 2×, yalnız arka oda) | Sonuç |
+|---|---|
+| 60° köşe, ön yüz 20° / 30° / 45° | üçü de takıldı, üçü de **aynı noktada** (x = −248 mm) |
+| 90° duvar, ön yüz 30° / 45° | takıldı, gövde eğimi 0,0° |
+
+Düz palette 60° köşeyi aşabilmesinin sebebi, x = +230 mm'deki ön kasnağın
+(38 mm yarıçap) rampaya **ilk değen ve üstüne yuvarlanan** parça olmasıymış.
+Kasnağı yukarı kaldırınca bu temas kayboluyor, yere değen en öndeki nokta
+x = +90 mm'deki ara kasnak oluyor ve 180 mm ileride duran şasi alt plakası
+(yerden 40 mm) rampaya saplanıyor. Üç açının da aynı yerde durması bunu
+doğruluyor.
+
+Yükseltilmiş burnun işe yaraması için rampaya ilk değen şeyin eğimli palet yüzü
+olması gerekir. 30°'lik yüz için şasi x = +159 mm'den, ön odanın conta ağzı ise
+x = +99 mm'den önce bitmeli; oda şu an x = +235 mm'de bitiyor, yani 136 mm geri
+gelmeli — o zaman da arka odanın (x = −235…−15 mm) üstüne biniyor. Yani
+**540 mm'lik şasiye 220 mm'lik iki oda ve yükseltilmiş bir burun aynı anda
+sığmıyor**. Çözüm ya daha uzun şasi, ya daha küçük odalar, ya da mafsal.
+
+Yükseltilmiş burun asıl **basamak** (sonlu yükseklikte engel) için işe yarar;
+bu deneydeki gibi sonsuz duvarda veya sürekli rampada kazandırmıyor.
+
 ## Mafsallı gövde — 90° çıkıyor
 
 `--mafsal` ile gövdeyi ortadan ikiye bölüyorum ve aralarına motorlu bir menteşe
@@ -318,15 +350,16 @@ kesinlik iddiası değil, güçlü bir uyarıdır.
 ## Doğrulama durumu
 
 ```bash
-python 14_sharp_transition/test_ramp.py     # 12 çevrimdışı test
+python 14_sharp_transition/test_ramp.py     # 13 çevrimdışı test
 ```
 
-Testler (12 adet): keskin ve yuvarlatılmış profil geometrisi, köşede conta kaybı, üç açı
+Testler (13 adet): keskin ve yuvarlatılmış profil geometrisi, köşede conta kaybı, üç açı
 için dünya üretimi (link/joint sayısı, mimic yok, dört palet zarfı), `--burun kisa`
 kamera farkı, X ve D modlarının bulunması ve elle ezilmesi, LB emniyeti (paletleri durdurur, vakumu korur), kol basışlarının
 oda aç/kapat davranışı, eksik joystick mesajı, motorun takıldığında anma torkuna
 çıkması, büyütülmüş ön kasnağın geometrisi (yarıçap, mil yüksekliği, tork sınırı)
-ve kasnak oranlı palet kuvveti, D-pad ile menteşe hedefi ve RB ile serbest mafsal.
+ve kasnak oranlı palet kuvveti, D-pad ile menteşe hedefi ve RB ile serbest mafsal,
+yükseltilmiş burnun mil yüksekliği ve kurulabilirlik sınırı.
 
 Mafsallı gövdede ayrıca: dünya kurulumu (17 link, 16 eklem, 6,919 kg), dört
 motorlu sürüş, menteşe servosu, otomatik geçiş manevrasının dört fazı ve

@@ -56,7 +56,8 @@ class RampSystem:
         self.waist = None
         if config.get("waist"):
             # Her parçada bir tahrikli, bir pasif kasnak: dört motor varsayımı.
-            names = [[(f"{side}_{seg}_drive_wheel_joint", f"{side}_{seg}_wheel_joint")
+            names = [[(f"{side}_{seg}_drive_wheel_joint",
+                       [(f"{side}_{seg}_wheel_joint", self.front_ratio if seg == "front" else 1.0)])
                       for seg in ("rear", "front")] for side in ("left", "right")]
             self.waist = Joint(model.joint_by_name(ecm, HINGE))
             self.waist.enable_velocity_check(ecm)
@@ -64,13 +65,19 @@ class RampSystem:
             self.front_body = Link(model.link_by_name(ecm, FRONT_BODY))
             self.front_body.enable_velocity_checks(ecm)
         else:
-            names = [[(f"{side}_rear_wheel_joint", f"{side}_front_wheel_joint")]
+            # Eğimli ön yüzde alt koşuyu düz tutan ara kasnak da kayışla sürülür.
+            passives = [("{side}_front_wheel_joint", self.front_ratio)]
+            if config.get("wedge"):
+                passives.insert(0, ("{side}_mid_wheel_joint", 1.0))
+            names = [[(f"{side}_rear_wheel_joint",
+                       [(name.format(side=side), ratio) for name, ratio in passives])]
                      for side in ("left", "right")]
-        self.pairs = [[(Joint(model.joint_by_name(ecm, drive)), Joint(model.joint_by_name(ecm, passive)))
+        self.pairs = [[(Joint(model.joint_by_name(ecm, drive)),
+                        [(Joint(model.joint_by_name(ecm, name)), ratio) for name, ratio in passive])
                        for drive, passive in side] for side in names]
         for side in self.pairs:
-            for pair in side:
-                for joint in pair:
+            for drive, passives in side:
+                for joint in [drive] + [p for p, _ in passives]:
                     joint.enable_velocity_check(ecm)
                     joint.enable_position_check(ecm)
         self.motors = [[TrackMotor() for _ in side] for side in self.pairs]
@@ -227,18 +234,22 @@ class RampSystem:
         torques, rates = [], []
         for i, side in enumerate(self.pairs):
             total, first = 0.0, 0.0
-            for segment, (drive, passive) in enumerate(side):
+            for segment, (drive, passives) in enumerate(side):
                 values = drive.velocity(ecm)
                 if not values:
                     continue
                 omega = values[0]
                 torque = self.motors[i][segment].update(speed[i], omega, dt)
-                # Pasif kasnak kayışla sürülür; ikinci motor yok.
-                dp, pp, pv = drive.position(ecm), passive.position(ecm), passive.velocity(ecm)
-                force = belt_force(dp[0], pp[0], omega, pv[0], self.front_ratio) if dp and pp and pv else 0.0
-                belt = force * PITCH_RADIUS
-                drive.set_force(ecm, [torque - belt])
-                passive.set_force(ecm, [belt * self.front_ratio])
+                # Pasif kasnaklar kayışla sürülür; ilave motor yok.
+                reaction = 0.0
+                position = drive.position(ecm)
+                for passive, ratio in passives:
+                    pp, pv = passive.position(ecm), passive.velocity(ecm)
+                    force = (belt_force(position[0], pp[0], omega, pv[0], ratio)
+                             if position and pp and pv else 0.0)
+                    passive.set_force(ecm, [force * PITCH_RADIUS * ratio])
+                    reaction += force * PITCH_RADIUS
+                drive.set_force(ecm, [torque - reaction])
                 total += torque
                 if segment == 0:
                     first = omega
