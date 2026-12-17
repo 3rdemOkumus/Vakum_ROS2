@@ -49,15 +49,15 @@ def classify(history, angle, radius=0.0):
 
 
 def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU, front_scale=FRONT_SCALE, speed=V_MAX,
-        waist=False, hinge_effort=HINGE_EFFORT, front_angle=0.0, gait=True):
+        waist=False, hinge_effort=HINGE_EFFORT, gait=True):
     seconds = seconds or (45.0 + 25.0 * radius)
-    folder = runtime_dir(angle, radius, nose, mu, front_scale, waist, front_angle).with_name(
+    folder = runtime_dir(angle, radius, nose, mu, front_scale, waist).with_name(
         f"trial{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}"
-        f"_k{round(front_scale * 100)}_a{round(front_angle)}_v{round(speed * 1000)}"
+        f"_k{round(front_scale * 100)}_v{round(speed * 1000)}"
         f"{'_mafsal' + str(round(hinge_effort)) if waist else ''}_{vacuum}")
     (folder / "history.jsonl").unlink(missing_ok=True)
     world = generate(angle, radius, nose, rtf=0.0, output=folder, mu=mu, front_scale=front_scale,
-                     waist=waist, hinge_effort=hinge_effort, front_angle=front_angle)
+                     waist=waist, hinge_effort=hinge_effort)
     env = environment(folder)
     front, rear = VACUUM[vacuum]
     env["RAMP_SCRIPT"] = json.dumps(dict(front=front, rear=rear, speed=speed, gait=waist and gait))
@@ -71,7 +71,7 @@ def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU, front_scale=
     result, used = classify(history, angle, radius)
     a = math.radians(angle)
     summary = dict(
-        angle=angle, vacuum=vacuum, nose=nose, radius=radius, mu=mu, front_scale=front_scale, front_angle=front_angle, speed=speed, waist=waist,
+        angle=angle, vacuum=vacuum, nose=nose, radius=radius, mu=mu, front_scale=front_scale, speed=speed, waist=waist,
         hinge_effort=hinge_effort if waist else None, result=result,
         sim_s=round(used[-1]["t"], 1),
         max_pitch=round(max(h["pitch"] for h in used), 1),
@@ -98,10 +98,8 @@ if __name__ == "__main__":
     parser.add_argument("--on-kasnak", type=float, default=FRONT_SCALE, dest="front_scale",
                         help="ön kasnak yarıçapı arka kasnağın kaç katı")
     parser.add_argument("--hiz", type=float, default=V_MAX, dest="speed", help="palet hızı, m/s")
-    parser.add_argument("--on-aci", type=float, default=0.0, dest="front_angle",
-                        help="paletin ön yüzünün yerle yaptığı açı, derece")
     parser.add_argument("--mafsal", action="store_true", help="iki parçalı gövde")
     parser.add_argument("--mafsal-tork", type=float, default=HINGE_EFFORT, dest="hinge_effort")
     args = parser.parse_args()
     print(json.dumps(run(args.angle, args.vakum, args.burun, args.radius, args.sure, args.mu, args.front_scale, args.speed,
-                          args.mafsal, args.hinge_effort, args.front_angle)), flush=True)
+                          args.mafsal, args.hinge_effort)), flush=True)

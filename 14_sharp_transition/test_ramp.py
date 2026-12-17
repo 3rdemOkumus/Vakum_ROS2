@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from course import profile, segments, chamber_seal, start_x, tangent_length, ANGLES, LIP_HALF
 from drive import TrackMotor, belt_force, TORQUE, PITCH_RADIUS
 from gamepad import Gamepad, detect_layout, V_MAX
-from world import generate, wedge_lift, MAX_LIFT, MID_X, RADIUS, TORQUE
+from world import generate, RADIUS, TORQUE
 
 
 def pad_state(lb=0, l3=0, r3=0, ly=0.0, ry=0.0, dpad=0.0, rb=0):
@@ -82,27 +82,6 @@ class RampTests(unittest.TestCase):
             self.assertFalse(model.findall("link[@name='left_track']/visual"))
         with self.assertRaises(ValueError):
             generate(60, front_scale=0.5)
-
-    def test_wedge_lift_and_limit(self):
-        reach = 0.23 - MID_X
-        for angle in (20, 30, 45):
-            lift = wedge_lift(angle, 2.0, reach)
-            distance = math.hypot(reach, lift)
-            face = math.atan2(lift, reach) - math.asin(RADIUS / distance)
-            self.assertAlmostEqual(math.degrees(face), angle, places=2)
-            self.assertLess(lift, MAX_LIFT)
-        self.assertGreater(wedge_lift(60, 2.0, reach), MAX_LIFT)   # 60° bu açıklıkla kurulamıyor
-        with tempfile.TemporaryDirectory() as folder:
-            with self.assertRaises(ValueError):
-                generate(60, front_scale=2.0, front_angle=60, output=folder)
-            model = ET.parse(generate(60, front_scale=2.0, front_angle=30,
-                                      output=folder)).getroot().find("world/model[@name='vacuum_climb']")
-            # Ön kasnak yerinde kalır, yükselir; alt koşu için ara kasnak eklenir.
-            pose = [float(v) for v in model.findtext("link[@name='left_front_wheel']/pose").split()]
-            self.assertAlmostEqual(pose[0], 0.23)
-            self.assertGreater(pose[2], 0.1)
-            self.assertTrue(model.findall("joint[@name='left_mid_wheel_joint']"))
-            self.assertEqual(model.findtext("link[@name='left_mid_wheel']/pose").split()[0], str(MID_X))
 
     def test_belt_force_scales_with_pulley_ratio(self):
         # 1:1'de eski modelle aynı tork; oran 2 iken ön kasnak yarım hızda döner.
