@@ -21,7 +21,7 @@ _spec.loader.exec_module(_climb)
 add, friction = _climb.add, _climb.friction
 
 NOSES = ("cad", "kisa")
-FRONT_SCALE = 1.0   # ön kasnak / arka kasnak yarıçap oranı
+FRONT_SCALE = 2.0   # ön (kamera tarafı) kasnak / arka kasnak yarıçap oranı
 
 
 def runtime_dir(angle, radius=0.0, nose="cad", mu=MU, front_scale=FRONT_SCALE, waist=False):
@@ -95,7 +95,50 @@ def fit_camera_collision(model):
                 add(add(add(c, "geometry"), "box"), "size", f"{x1 - x0:.5f} {2 * half} {z1 - z0:.5f}")
 
 
-def enlarge_front_pulley(model, scale):
+BELT = 0.006        # palet kalınlığı (görsel), m
+BELT_WIDTH = 0.056  # palet genişliği (görsel), m
+
+
+def belt_piece(link, name, x, z, length, pitch=0.0):
+    piece = add(link, "visual", name=name)
+    add(piece, "pose", f"{x:.6f} 0 {z:.6f} 0 {-pitch:.9f} 0")
+    add(add(add(piece, "geometry"), "box"), "size", f"{length:.6f} {BELT_WIDTH} {BELT}")
+    material = add(piece, "material")
+    add(material, "ambient", "0.09 0.1 0.11 1")
+    add(material, "diffuse", "0.09 0.1 0.11 1")
+
+
+def draw_belt(link, scale, span=0.46):
+    """Farklı çaptaki iki kasnağın etrafına paleti çizer (yalnız görsel).
+
+    Alt koşu yataydır: ön mil (scale-1)*RADIUS kadar yükseltildiği için iki
+    kasnağın alt teğeti aynı hizada kalır. Üst koşu ise iki kasnağın ortak
+    dış teğetidir ve öne doğru yükselir.
+    """
+    rear, front = RADIUS, RADIUS * scale
+    lift = front - rear
+    # Üst teğetin açısı: span*sin(a) - lift*cos(a) = front - rear
+    reach = math.hypot(span, lift)
+    angle = math.atan2(lift, span) + math.asin(min(1.0, lift / reach))
+    normal = (-math.sin(angle), math.cos(angle))
+    touch = [(x + r * normal[0], z + r * normal[1])
+             for (x, z), r in ((((-span / 2), 0.0), rear), ((span / 2, lift), front))]
+    length = math.dist(*touch)
+    middle = [(a + b) / 2 + normal[i] * BELT / 2 for i, (a, b) in enumerate(zip(*touch))]
+    belt_piece(link, "belt_top", middle[0], middle[1], length, angle)
+    belt_piece(link, "belt_bottom", 0.0, -rear - BELT / 2, span)
+    for name, x, radius in (("belt_rear_drum", -span / 2, rear), ("belt_front_drum", span / 2, front)):
+        drum = add(link, "visual", name=name)
+        add(drum, "pose", f"{x:.6f} 0 {lift if radius == front else 0.0:.6f} 1.57079632679 0 0")
+        cylinder = add(add(drum, "geometry"), "cylinder")
+        add(cylinder, "radius", f"{radius + BELT / 2:.6f}")
+        add(cylinder, "length", BELT_WIDTH)
+        material = add(drum, "material")
+        add(material, "ambient", "0.09 0.1 0.11 1")
+        add(material, "diffuse", "0.09 0.1 0.11 1")
+
+
+def enlarge_front_pulley(model, scale, draw=True):
     """Ön kasnağı `scale` katına çıkarır; mili aynı oranda yükseltir ki palet altı düz kalsın.
 
     Böylece paletin ön yüzü eğimli bir rampa olur. Kütleyi değiştirmiyorum,
@@ -105,8 +148,10 @@ def enlarge_front_pulley(model, scale):
     for link in model.findall("link"):
         name = link.get("name")
         if name.endswith("_track"):
-            for v in link.findall("visual"):      # palet görseli bu kasnakla uyuşmuyor
+            for v in link.findall("visual"):      # tek parça CAD görseli bu kasnağa uymuyor
                 link.remove(v)
+            if draw:
+                draw_belt(link, scale)
         if not name.endswith("_front_wheel"):
             continue
         pose = [float(v) for v in link.findtext("pose").split()]
@@ -144,6 +189,11 @@ def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU, front_s
         raise ValueError("mu must be 0.05..2.0")
     if not 1.0 <= front_scale <= 4.0:
         raise ValueError("front_scale must be 1.0..4.0")
+    if waist:
+        # Ölçüldü: ön parçanın ucundaki 2× kasnak duvara contadan önce değiyor,
+        # menteşeyi 110°'ye zorluyor ve conta 57 mm açıkta kalıyor. Mafsallı
+        # gövdede her iki parçanın kasnakları eşit.
+        front_scale = 1.0
     segs = segments(profile(angle, radius))
     out = Path(output) if output else runtime_dir(angle, radius, nose, mu, front_scale, waist)
     out.mkdir(parents=True, exist_ok=True)

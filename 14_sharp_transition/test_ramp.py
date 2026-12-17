@@ -79,7 +79,17 @@ class RampTests(unittest.TestCase):
             self.assertAlmostEqual(
                 float(model.find("joint[@name='left_front_wheel_joint']/axis/limit/effort").text),
                 2 * TORQUE)
-            self.assertFalse(model.findall("link[@name='left_track']/visual"))
+            # Tek parça CAD paleti kalkar, iki kasnağa oturan palet çizilir.
+            belt = {v.get("name"): v for v in model.findall("link[@name='left_track']/visual")}
+            self.assertEqual(set(belt), {"belt_top", "belt_bottom", "belt_rear_drum", "belt_front_drum"})
+            self.assertNotIn("mesh", [g.tag for v in belt.values() for g in v.find("geometry")])
+            bottom = [float(v) for v in belt["belt_bottom"].findtext("pose").split()]
+            self.assertAlmostEqual(bottom[2], -RADIUS - 0.003)      # alt koşu yatay
+            self.assertAlmostEqual(bottom[4], 0.0)
+            top = [float(v) for v in belt["belt_top"].findtext("pose").split()]
+            self.assertLess(top[4], -0.1)                            # üst koşu öne yükselir
+            self.assertAlmostEqual(
+                float(belt["belt_front_drum"].findtext("geometry/cylinder/radius")), 2 * RADIUS + 0.003)
         with self.assertRaises(ValueError):
             generate(60, front_scale=0.5)
 

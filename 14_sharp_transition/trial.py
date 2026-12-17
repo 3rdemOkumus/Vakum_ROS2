@@ -61,6 +61,7 @@ def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU, front_scale=
     env = environment(folder)
     front, rear = VACUUM[vacuum]
     env["RAMP_SCRIPT"] = json.dumps(dict(front=front, rear=rear, speed=speed, gait=waist and gait))
+    front_scale = json.loads((folder / "course.json").read_text())["front_scale"]
     with (folder / "gazebo.log").open("w") as log:
         subprocess.run(["gz", "sim", "-s", "-r", "-v", "3", "--iterations", str(round(seconds * 1000)),
                         str(world)], env=env, stdout=log, stderr=subprocess.STDOUT, timeout=900, check=True)

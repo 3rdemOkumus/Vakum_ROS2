@@ -172,18 +172,29 @@ yarıçaplı parkurunda sorun çıkmamasının sebebi de bu. Sürtünmeyi µ = 1
 çıkarmak 0,60 m yarıçaplı 90° kavisinde robotu 53°'ye kadar taşıyor, yine
 çıkaramıyor.
 
-### Ön kasnağı büyütmek (denendi, çözmüyor)
+### Kasnak oranı 1:2 (varsayılan)
 
-Paletin ön yüzünü eğimli yapmak için ön kasnağı büyütebiliyorum:
-`--on-kasnak 2` ön kasnak yarıçapını iki katına (38 → 76 mm) çıkarır, mili
-aynı miktarda yükseltir ki paletin alt yüzü düz kalsın, kasnak görselini ve
-dönme ataletini ölçekler, ön eklemin tork sınırını oranla büyütür. Pasif palet
-aktarımı artık kasnak oranını hesaba katıyor: ön kasnak yarı hızda döner ve
-torku yarıçapıyla ölçeklenir; ikinci motor yoktur. Kütleyi değiştirmedim
-(gerçekte büyük kasnak daha ağır olur) ve palet görselini bu modda çizmiyorum.
+Motor arka kasnağı sürüyor, kayış kamera kulesinin olduğu öndeki kasnağa gidiyor
+ve o kasnak iki kat büyük: **arka 38 mm, ön 76 mm**. Varsayılan budur
+(`--on-kasnak 2`); eşit kasnak için `--on-kasnak 1`.
+
+Ön mil, paletin alt yüzü düz kalsın diye aradaki fark kadar (38 mm) yükseltilir;
+böylece alt koşu yatay, üst koşu öne doğru 9,4° eğimli olur. Palet bu iki kasnağın
+ortak teğetlerinden ve kasnakları saran kuşaklardan çizilir (yalnız görsel;
+çarpışma geometrisi her kasnakta bir silindirdir). Kasnak görseli ve dönme
+ataleti oranla ölçeklenir, ön eklemin tork sınırı da öyle. Pasif palet aktarımı
+oranı hesaba katar: ön kasnak yarı hızda döner, torku yarıçapıyla ölçeklenir;
+ikinci motor yoktur. Kütleyi değiştirmedim — gerçekte büyük kasnak daha ağırdır.
+
+**Mafsallı gövdede kasnaklar eşit tutulur.** Ölçtüm: ön parçanın ucundaki 76 mm'lik
+kasnak duvara contadan önce değiyor, menteşeyi 110°'ye (sınır) zorluyor ve conta
+57 mm açıkta kalıyor, tutunma olmuyor. `--mafsal` verildiğinde oran 1'e sabitlenir.
+
+Oranın sonuca etkisi yok; aşağıdaki tabloların hepsini iki oranla da ölçtüm.
 
 | Deneme | Sonuç |
 |---|---|
+| 30°, dört oda birleşimi de, k=2 | **ÇIKTI** (k=1 ile aynı) |
 | 60°, yalnız arka oda, k=2 | **ÇIKTI** (k=1 ile de çıkıyordu; azami tork 1,94 → 1,83 Nm) |
 | 60°, iki oda açık, k=2 | takıldı (k=1 ile de takılıyordu) |
 | 60°, yalnız arka oda, k=2, µ=0,50 | takıldı (k=1 ile de takılıyordu) |
@@ -191,7 +202,7 @@ torku yarıçapıyla ölçeklenir; ikinci motor yoktur. Kütleyi değiştirmedim
 | 90°, kamera kulesi sökülü, k=2 / k=3 | takıldı, gövde eğimi 0,0° |
 | 90°, 0,30 m kavisli köşe, k=2 | takıldı (27,9°'de) |
 
-Yani büyük kasnak 60°'de tork payını biraz rahatlatıyor ama kazanılan bir
+Yani 1:2 oranı 60°'de tork payını biraz rahatlatıyor ama kazanılan bir
 durum yok; 90°'de hiçbir şey değiştirmiyor. Telemetri sebebi net gösteriyor:
 k=2'de robot x = −0,306 m'de duruyor, yani **büyük kasnak tam duvara değmiş**
 (230 mm mil + 76 mm yarıçap), kasnak tam hızda dönüyor (2,15 rad/s), gövde
