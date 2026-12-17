@@ -20,9 +20,9 @@ from gz.sim import Model, Link, Joint
 from gz.math import Vector3d
 from gz.transport import Node
 from gz.msgs.stringmsg_pb2 import StringMsg
-from physics import AREA, ETA_NORMAL, PRESSURE, DRAG, V_MAX, PITCH_RADIUS, belt_transfer
+from physics import AREA, ETA_NORMAL, PRESSURE, DRAG, V_MAX, PITCH_RADIUS
 from course import profile, segments, chamber_seal, LIP_Z, LIP_HALF
-from drive import TrackMotor
+from drive import TrackMotor, belt_force
 
 WATCHDOG = 0.5  # s; komut kesilirse paletler durur, vakum olduğu gibi kalır
 
@@ -49,6 +49,7 @@ class RampSystem:
         config = json.loads((Path(os.environ["RAMP_DIR"]) / "course.json").read_text())
         self.config = config
         self.segments = segments(profile(config["angle"], config["radius"]))
+        self.front_ratio = float(config.get("front_scale", 1.0))
         self.motors = [TrackMotor(), TrackMotor()]
         self.lock = threading.Lock()
         self.reset_state()
@@ -105,7 +106,8 @@ class RampSystem:
         if stale:
             speed = [0.0, 0.0]
         if self.script:
-            speed = [V_MAX, V_MAX] if t >= 1.5 else [0.0, 0.0]  # önce vakum oluşsun
+            target = float(self.script.get("speed", V_MAX))
+            speed = [target, target] if t >= 1.5 else [0.0, 0.0]  # önce vakum oluşsun
             vacuum = [self.script["front"], self.script["rear"]]
             stale = False
 
@@ -154,9 +156,10 @@ class RampSystem:
             torque = self.motors[i].update(speed[i], omega, dt)
             # Pasif palet: arka kasnağın torku ön kasnağa aktarılır (ikinci motor yok).
             rp, fp, fv = joint.position(ecm), front.position(ecm), front.velocity(ecm)
-            belt = belt_transfer(rp[0], fp[0], omega, fv[0]) if rp and fp and fv else 0.0
+            force = belt_force(rp[0], fp[0], omega, fv[0], self.front_ratio) if rp and fp and fv else 0.0
+            belt = force * PITCH_RADIUS
             joint.set_force(ecm, [torque - belt])
-            front.set_force(ecm, [belt])
+            front.set_force(ecm, [belt * self.front_ratio])
             self.belt[i] += omega * PITCH_RADIUS * dt
             torques.append(torque)
             rates.append(omega)

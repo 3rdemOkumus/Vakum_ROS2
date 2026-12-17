@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "13_autonomous_climb"))
 from course import ANGLES, tangent_length
-from world import generate, runtime_dir, NOSES
+from world import generate, runtime_dir, NOSES, FRONT_SCALE
 from physics import V_MAX, MU
 
 VACUUM = {"yok": (False, False), "ikisi": (True, True), "on": (True, False), "arka": (False, True)}
@@ -47,15 +47,16 @@ def classify(history, angle, radius=0.0):
     return "TAKILDI", history
 
 
-def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU):
+def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU, front_scale=FRONT_SCALE, speed=V_MAX):
     seconds = seconds or (45.0 + 25.0 * radius)
-    folder = runtime_dir(angle, radius, nose, mu).with_name(
-        f"trial{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}_{vacuum}")
+    folder = runtime_dir(angle, radius, nose, mu, front_scale).with_name(
+        f"trial{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}"
+        f"_k{round(front_scale * 100)}_v{round(speed * 1000)}_{vacuum}")
     (folder / "history.jsonl").unlink(missing_ok=True)
-    world = generate(angle, radius, nose, rtf=0.0, output=folder, mu=mu)
+    world = generate(angle, radius, nose, rtf=0.0, output=folder, mu=mu, front_scale=front_scale)
     env = environment(folder)
     front, rear = VACUUM[vacuum]
-    env["RAMP_SCRIPT"] = json.dumps(dict(front=front, rear=rear))
+    env["RAMP_SCRIPT"] = json.dumps(dict(front=front, rear=rear, speed=speed))
     with (folder / "gazebo.log").open("w") as log:
         subprocess.run(["gz", "sim", "-s", "-r", "-v", "3", "--iterations", str(round(seconds * 1000)),
                         str(world)], env=env, stdout=log, stderr=subprocess.STDOUT, timeout=900, check=True)
@@ -66,7 +67,7 @@ def run(angle, vacuum, nose="cad", radius=0.0, seconds=None, mu=MU):
     result, used = classify(history, angle, radius)
     a = math.radians(angle)
     summary = dict(
-        angle=angle, vacuum=vacuum, nose=nose, radius=radius, mu=mu, result=result,
+        angle=angle, vacuum=vacuum, nose=nose, radius=radius, mu=mu, front_scale=front_scale, speed=speed, result=result,
         sim_s=round(used[-1]["t"], 1),
         max_pitch=round(max(h["pitch"] for h in used), 1),
         end_pitch=round(used[-1]["pitch"], 1),
@@ -85,5 +86,8 @@ if __name__ == "__main__":
     parser.add_argument("--radius", type=float, default=0.0)
     parser.add_argument("--sure", type=float, default=None, help="en çok simülasyon süresi, s")
     parser.add_argument("--mu", type=float, default=MU)
+    parser.add_argument("--on-kasnak", type=float, default=FRONT_SCALE, dest="front_scale",
+                        help="ön kasnak yarıçapı arka kasnağın kaç katı")
+    parser.add_argument("--hiz", type=float, default=V_MAX, dest="speed", help="palet hızı, m/s")
     args = parser.parse_args()
-    print(json.dumps(run(args.angle, args.vakum, args.burun, args.radius, args.sure, args.mu)), flush=True)
+    print(json.dumps(run(args.angle, args.vakum, args.burun, args.radius, args.sure, args.mu, args.front_scale, args.speed)), flush=True)

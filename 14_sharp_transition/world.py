@@ -20,10 +20,12 @@ _spec.loader.exec_module(_climb)
 add, friction = _climb.add, _climb.friction
 
 NOSES = ("cad", "kisa")
+FRONT_SCALE = 1.0   # ön kasnak / arka kasnak yarıçap oranı
 
 
-def runtime_dir(angle, radius=0.0, nose="cad", mu=MU):
-    return HERE / ".runtime" / f"ramp{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}"
+def runtime_dir(angle, radius=0.0, nose="cad", mu=MU, front_scale=FRONT_SCALE):
+    return (HERE / ".runtime" /
+            f"ramp{angle}_r{round(radius * 1000)}_{nose}_mu{round(mu * 100)}_k{round(front_scale * 100)}")
 
 
 def add_surface(link, segs, mu=MU):
@@ -92,6 +94,30 @@ def fit_camera_collision(model):
                 add(add(add(c, "geometry"), "box"), "size", f"{x1 - x0:.5f} {2 * half} {z1 - z0:.5f}")
 
 
+def enlarge_front_pulley(model, scale):
+    """Ön kasnağı `scale` katına çıkarır; mili aynı oranda yükseltir ki palet altı düz kalsın.
+
+    Böylece paletin ön yüzü eğimli bir rampa olur. Kütleyi değiştirmiyorum,
+    yalnız dönme ataletini yarıçap karesiyle ölçekliyorum (varsayım).
+    """
+    lift = (scale - 1) * RADIUS
+    for link in model.findall("link"):
+        name = link.get("name")
+        if name.endswith("_track"):
+            for v in link.findall("visual"):      # palet görseli bu kasnakla uyuşmuyor
+                link.remove(v)
+        if not name.endswith("_front_wheel"):
+            continue
+        pose = [float(v) for v in link.findtext("pose").split()]
+        pose[2] += lift
+        link.find("pose").text = " ".join(f"{v:.9f}" for v in pose)
+        inertia = link.find("inertial/inertia")
+        for tag in ("ixx", "iyy", "izz"):
+            inertia.find(tag).text = str(float(inertia.findtext(tag)) * scale ** 2)
+        for mesh in link.findall("visual/geometry/mesh"):
+            add(mesh, "scale", f"{scale} 1 {scale}")
+
+
 def shorten_nose(model):
     """'kisa': kamera kulesi ve şasi burnu paletin gerisine alınmış VARSAYIMSAL tasarım."""
     for link in model.findall("link"):
@@ -107,17 +133,19 @@ def shorten_nose(model):
                 size.text = f"{min(x, 0.51)} {y} {z}"
 
 
-def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU):
+def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU, front_scale=FRONT_SCALE):
     if nose not in NOSES:
         raise ValueError(f"nose must be one of {NOSES}")
     if not math.isfinite(rtf) or not 0 <= rtf <= 20:
         raise ValueError("rtf must be 0..20 (0 = as fast as possible)")
     if not 0.05 <= mu <= 2.0:
         raise ValueError("mu must be 0.05..2.0")
+    if not 1.0 <= front_scale <= 4.0:
+        raise ValueError("front_scale must be 1.0..4.0")
     segs = segments(profile(angle, radius))
-    out = Path(output) if output else runtime_dir(angle, radius, nose, mu)
+    out = Path(output) if output else runtime_dir(angle, radius, nose, mu, front_scale)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "course.json").write_text(json.dumps(dict(angle=angle, radius=radius, nose=nose, mu=mu)))
+    (out / "course.json").write_text(json.dumps(dict(angle=angle, radius=radius, nose=nose, mu=mu, front_scale=front_scale)))
 
     model = ET.parse(ROOT / "src/vacuum_cad_description/model.sdf").getroot().find("model")
     model.set("name", "vacuum_climb")       # climb_pads.py hareketli pabuçları bu adla bulur
@@ -129,22 +157,26 @@ def generate(angle, radius=0.0, nose="cad", rtf=1.0, output=None, mu=MU):
             for c in link.findall("collision"):
                 link.remove(c)
         if name.endswith("_wheel"):
+            scale = front_scale if name.endswith("_front_wheel") else 1.0
             c = add(link, "collision", name="rolling_track_envelope")
             add(c, "pose", "0 0 0 1.57079632679 0 0")
             cyl = add(add(c, "geometry"), "cylinder")
-            add(cyl, "radius", RADIUS)
+            add(cyl, "radius", RADIUS * scale)
             add(cyl, "length", 0.055)
             friction(c)
             track_friction(c, mu)
     for joint in model.findall("joint"):
         if joint.get("type") == "revolute":
             limit = joint.find("axis/limit")
-            limit.find("effort").text = str(2 * TORQUE if "_rear_" in joint.get("name") else TORQUE)
+            limit.find("effort").text = str(2 * TORQUE if "_rear_" in joint.get("name")
+                                            else TORQUE * front_scale)
             limit.find("velocity").text = str(OMEGA)
             axis = joint.find("axis")
             for mimic in axis.findall("mimic"):
                 axis.remove(mimic)
     fit_camera_collision(model)
+    if front_scale != 1.0:
+        enlarge_front_pulley(model, front_scale)
     if nose == "kisa":
         shorten_nose(model)
     add(model, "pose", f"{start_x(angle, radius)} 0 {RADIUS + 0.001} 0 0 0")
@@ -185,5 +217,7 @@ if __name__ == "__main__":
                         help="cad: mevcut model; kisa: kamera/şasi burnu geri alınmış deneme")
     parser.add_argument("--rtf", type=float, default=1.0)
     parser.add_argument("--mu", type=float, default=MU, help="sürtünme katsayısı (ölçülmedi)")
+    parser.add_argument("--on-kasnak", type=float, default=FRONT_SCALE, dest="front_scale",
+                        help="ön kasnak yarıçapı arka kasnağın kaç katı (2 = iki kat)")
     args = parser.parse_args()
-    print(generate(args.angle, args.radius, args.burun, args.rtf, mu=args.mu))
+    print(generate(args.angle, args.radius, args.burun, args.rtf, mu=args.mu, front_scale=args.front_scale))

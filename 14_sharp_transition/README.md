@@ -172,6 +172,56 @@ yarıçaplı parkurunda sorun çıkmamasının sebebi de bu. Sürtünmeyi µ = 1
 çıkarmak 0,60 m yarıçaplı 90° kavisinde robotu 53°'ye kadar taşıyor, yine
 çıkaramıyor.
 
+### Ön kasnağı büyütmek (denendi, çözmüyor)
+
+Paletin ön yüzünü eğimli yapmak için ön kasnağı büyütebiliyorum:
+`--on-kasnak 2` ön kasnak yarıçapını iki katına (38 → 76 mm) çıkarır, mili
+aynı miktarda yükseltir ki paletin alt yüzü düz kalsın, kasnak görselini ve
+dönme ataletini ölçekler, ön eklemin tork sınırını oranla büyütür. Pasif palet
+aktarımı artık kasnak oranını hesaba katıyor: ön kasnak yarı hızda döner ve
+torku yarıçapıyla ölçeklenir; ikinci motor yoktur. Kütleyi değiştirmedim
+(gerçekte büyük kasnak daha ağır olur) ve palet görselini bu modda çizmiyorum.
+
+| Deneme | Sonuç |
+|---|---|
+| 60°, yalnız arka oda, k=2 | **ÇIKTI** (k=1 ile de çıkıyordu; azami tork 1,94 → 1,83 Nm) |
+| 60°, iki oda açık, k=2 | takıldı (k=1 ile de takılıyordu) |
+| 60°, yalnız arka oda, k=2, µ=0,50 | takıldı (k=1 ile de takılıyordu) |
+| 90°, her oda birleşimi, k=2 ve k=3 | takıldı, gövde eğimi 0,0° |
+| 90°, kamera kulesi sökülü, k=2 / k=3 | takıldı, gövde eğimi 0,0° |
+| 90°, 0,30 m kavisli köşe, k=2 | takıldı (27,9°'de) |
+
+Yani büyük kasnak 60°'de tork payını biraz rahatlatıyor ama kazanılan bir
+durum yok; 90°'de hiçbir şey değiştirmiyor. Telemetri sebebi net gösteriyor:
+k=2'de robot x = −0,306 m'de duruyor, yani **büyük kasnak tam duvara değmiş**
+(230 mm mil + 76 mm yarıçap), kasnak tam hızda dönüyor (2,15 rad/s), gövde
+hızı sıfır. Kasnak duvara sürtüyor ama gövdeyi kaldıramıyor.
+
+Bunun sebebi kasnak çapı değil: dik duvara tırmanmak için duvardaki temasta
+yukarı yönlü sürtünme kuvveti gerekir, o da duvara bastıran kuvvetle orantılıdır;
+duvara bastıran kuvvet ise zemindeki çekişle sınırlıdır. Zeminden alınabilen
+azami itme µ·N_zemin, duvardan alınabilen azami kaldırma ise µ·(o itme) olur,
+yani kabaca µ² · yük. Büyük kasnak bu zincirin hiçbir halkasını değiştirmiyor.
+Değiştirecek tek şey, **ön gövdenin duvara dönüp ön vakum odasını duvara
+yapıştırmasıdır** — rijit gövdede conta ağzı hep aşağı baktığı için bu mümkün değil
+(model duvara 90° bakan contayı 15° hizalama sınırının dışında sayıp sıfır emiş veriyor).
+
+### Hız ve oda yönetimi
+
+Palet hızının 60° geçişine etkisi yok: 0,030 / 0,045 / 0,060 m/s'nin üçünde de
+aynı şekilde çıkıyor (yalnız arka oda açıkken). Belirleyici olan **hangi odanın
+açık olduğu**:
+
+| 60° keskin köşe | Sonuç | Neden |
+|---|---|---|
+| İki oda da kapalı | takıldı | zeminde yeterli çekiş yok, burun kalkmıyor |
+| İki oda da açık | takıldı | ön oda burnu zemine yapıştırıyor, motor doyuyor (3,33 Nm) |
+| Yalnız ön oda | takıldı | hem burun yapışık hem arkada çekiş yok |
+| **Yalnız arka oda** | **ÇIKTI** | arka basınç çekişi verir, burun serbest kalır |
+
+Yani 60°'de elle sürerken köşeye **yalnız R3 açıkken** (arka oda) girmek gerekiyor;
+gövde rampaya oturduktan sonra L3 ile ön oda da açılmalı.
+
 ## Bu deneyin söylediği
 
 1. **30° keskin geçiş mevcut tasarımla sorunsuz.** Vakum bile gerekmiyor.
@@ -179,7 +229,8 @@ yarıçaplı parkurunda sorun çıkmamasının sebebi de bu. Sürtünmeyi µ = 1
    odanın kapatılması, rampaya oturunca tekrar açılması gerekiyor. Otonom
    kontrolcüde (V0.16) böyle bir "geçiş manevrası" yok; eklenmeli.
 3. **90° keskin geçiş rijit gövdeyle mümkün değil.** Daha güçlü motor, daha
-   yüksek vakum veya daha yapışkan palet bunu çözmüyor. Gövdenin köşede
+   yüksek vakum, daha yapışkan palet, büyütülmüş ön kasnak (2× ve 3×),
+   kısaltılmış burun ve yuvarlatılmış köşe — hiçbiri çözmüyor. Gövdenin köşede
    bükülmesi gerekiyor — yani konuştuğumuz **mafsallı/körüklü alt şasi** bu
    deneyde doğrudan gerekçelendi. Aynı şekilde kavisli yüzeylerde de odaların
    yüzeyi takip edebilmesi için gövdenin bölünmesi gerekiyor.
@@ -193,14 +244,15 @@ kesinlik iddiası değil, güçlü bir uyarıdır.
 ## Doğrulama durumu
 
 ```bash
-python 14_sharp_transition/test_ramp.py     # 9 çevrimdışı test
+python 14_sharp_transition/test_ramp.py     # 11 çevrimdışı test
 ```
 
-Testler (9 adet): keskin ve yuvarlatılmış profil geometrisi, köşede conta kaybı, üç açı
+Testler (11 adet): keskin ve yuvarlatılmış profil geometrisi, köşede conta kaybı, üç açı
 için dünya üretimi (link/joint sayısı, mimic yok, dört palet zarfı), `--burun kisa`
 kamera farkı, X ve D modlarının bulunması ve elle ezilmesi, LB emniyeti (paletleri durdurur, vakumu korur), kol basışlarının
 oda aç/kapat davranışı, eksik joystick mesajı, motorun takıldığında anma torkuna
-çıkması.
+çıkması, büyütülmüş ön kasnağın geometrisi (yarıçap, mil yüksekliği, tork sınırı)
+ve kasnak oranlı palet kuvveti.
 
 Canlı Gazebo tarafında ayrıca doğruladıklarım: dünyanın üç açıda da açılması,
 komut/telemetri yolunun çalışması, yerinde dönüş, komut kesilince paletlerin

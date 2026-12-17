@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "13_autonomous_climb"))
-from physics import TORQUE, OMEGA, PITCH_RADIUS
+from physics import TORQUE, OMEGA, PITCH_RADIUS, BELT_STIFFNESS, BELT_DAMPING
 
 
 def clip(x, lo, hi):
@@ -42,3 +42,25 @@ class TrackMotor:
         torque = clip(raw, -TORQUE, TORQUE)
         self.torque = clip(torque, self.torque - self.SLEW * dt, self.torque + self.SLEW * dt)
         return self.torque
+
+
+# Kayışın esneyebileceği azami boy. 1:1 durumda eski açı-sarmalı modelle aynı
+# büyüklükte (pi * hatve yarıçapı ≈ 0,099 m); farklı kasnak oranında da sınırlı kalır.
+BELT_SLACK = 0.05
+
+
+def belt_force(rear_angle, front_angle, rear_omega, front_omega, ratio=1.0):
+    """Pasif palet kuvveti (N). ratio = ön kasnak / arka kasnak yarıçap oranı.
+
+    Kayış boyu farkı bir yay+sönüm kuvveti üretir; ön kasnağa +F*r_on,
+    arka kasnağa -F*r_arka olarak uygulanır. İkinci motor yoktur: güç
+    yalnız arka milden gelir, oran torku kasnak yarıçapıyla ölçekler.
+    """
+    if not all(math.isfinite(v) for v in (rear_angle, front_angle, rear_omega, front_omega)):
+        return 0.0
+    slack = clip(PITCH_RADIUS * (rear_angle - ratio * front_angle), -BELT_SLACK, BELT_SLACK)
+    rate = PITCH_RADIUS * (rear_omega - ratio * front_omega)
+    stiffness = BELT_STIFFNESS / PITCH_RADIUS ** 2
+    damping = BELT_DAMPING / PITCH_RADIUS ** 2
+    limit = TORQUE / PITCH_RADIUS
+    return clip(stiffness * slack + damping * rate, -limit, limit)

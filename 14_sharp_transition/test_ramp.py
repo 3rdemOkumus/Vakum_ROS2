@@ -5,9 +5,9 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from course import profile, segments, chamber_seal, start_x, tangent_length, ANGLES, LIP_HALF
-from drive import TrackMotor, TORQUE, PITCH_RADIUS
+from drive import TrackMotor, belt_force, TORQUE, PITCH_RADIUS
 from gamepad import Gamepad, detect_layout, V_MAX
-from world import generate
+from world import generate, RADIUS, TORQUE
 
 
 def pad_state(lb=0, l3=0, r3=0, ly=0.0, ry=0.0):
@@ -63,6 +63,34 @@ class RampTests(unittest.TestCase):
             path = ".//link[@name='camera_link']/collision"
             self.assertTrue(cad.findall(path))
             self.assertFalse(short.findall(path))
+
+    def test_bigger_front_pulley(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = ET.parse(generate(60, front_scale=2.0, output=folder)).getroot()
+            model = root.find("world/model[@name='vacuum_climb']")
+            front = model.find("link[@name='left_front_wheel']")
+            rear = model.find("link[@name='left_rear_wheel']")
+            self.assertAlmostEqual(float(front.findtext("collision/geometry/cylinder/radius")), 2 * RADIUS)
+            self.assertAlmostEqual(float(rear.findtext("collision/geometry/cylinder/radius")), RADIUS)
+            # Mil yükselir, palet altı düz kalır.
+            self.assertAlmostEqual(float(front.findtext("pose").split()[2]), RADIUS)
+            self.assertAlmostEqual(float(rear.findtext("pose").split()[2]), 0.0)
+            self.assertEqual(front.findtext("visual/geometry/mesh/scale"), "2.0 1 2.0")
+            self.assertAlmostEqual(
+                float(model.find("joint[@name='left_front_wheel_joint']/axis/limit/effort").text),
+                2 * TORQUE)
+            self.assertFalse(model.findall("link[@name='left_track']/visual"))
+        with self.assertRaises(ValueError):
+            generate(60, front_scale=0.5)
+
+    def test_belt_force_scales_with_pulley_ratio(self):
+        # 1:1'de eski modelle aynı tork; oran 2 iken ön kasnak yarım hızda döner.
+        self.assertAlmostEqual(belt_force(0.1, 0.0, 0.0, 0.0) * PITCH_RADIUS, 2.0 * 0.1, places=6)
+        self.assertEqual(belt_force(0.2, 0.1, 0.0, 0.0, 2.0), 0.0)
+        self.assertGreater(belt_force(0.4, 0.1, 0.0, 0.0, 2.0), 0.0)
+        for ratio in (1.0, 2.0, 3.0):
+            self.assertLessEqual(abs(belt_force(50.0, 0.0, 0.0, 0.0, ratio)) * PITCH_RADIUS,
+                                 TORQUE + 1e-9)
 
     def test_deadman_stops_tracks_and_keeps_vacuum(self):
         pad = Gamepad()
