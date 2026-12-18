@@ -79,7 +79,7 @@ launch_gui() {
     fi
     if [[ "$WORLD" == "$WS/12_cad_gazebo/cad_lab.sdf" ]]; then
         run_cad "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
-    elif [[ "$WORLD" == "$WS/13_autonomous_climb/.runtime/climb.sdf" || "$WORLD" == "$WS"/14_sharp_transition/.runtime/*/ramp.sdf ]]; then
+    elif [[ "$WORLD" == "$WS/13_autonomous_climb/.runtime/climb.sdf" || "$WORLD" == "$WS"/14_sharp_transition/.runtime/*/ramp.sdf || "$WORLD" == "$WS"/15_fax_tasarim/.runtime/*/ramp.sdf ]]; then
         run_climb_gui "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
     else
         exec "${GZ_RUN[@]}" "${gui_env[@]}" gz sim -r -v 4 "$WORLD"
@@ -241,6 +241,42 @@ case "${1:-}" in
             *) launch_gui ;;
         esac
         ;;
+    fax30*|fax60*|fax90*)
+        # Yeni FAX tasarimi (15_fax_tasarim): ayni simulasyon kodu, yalniz model/olculer farkli.
+        if [[ ! "$1" =~ ^fax(30|60|90)(-intel|-software|-server)?$ ]]; then
+            echo "Kullanim: rgz fax30|fax60|fax90[-intel|-software|-server] [--radius M] [--mu K]" >&2; exit 2
+        fi
+        angle="${BASH_REMATCH[1]}"; mode="${BASH_REMATCH[2]#-}"
+        select_gz
+        FAX="$WS/15_fax_tasarim"
+        export GZ_SIM_RESOURCE_PATH="$WS/src${GZ_SIM_RESOURCE_PATH:+:$GZ_SIM_RESOURCE_PATH}"
+        export GZ_SIM_SYSTEM_PLUGIN_PATH="$FAX${GZ_SIM_SYSTEM_PLUGIN_PATH:+:$GZ_SIM_SYSTEM_PLUGIN_PATH}"
+        export PYTHONPATH="$FAX:$WS/13_autonomous_climb${PYTHONPATH:+:$PYTHONPATH}"
+        if ! "${GZ_RUN[@]}" python -c 'import sdformat; from gz.sim import Joint, Link, Model; from gz.math import Vector3d; from gz.transport import Node'; then
+            echo 'Gazebo Python API eksik. Once rgz ramp-deps.' >&2
+            exit 1
+        fi
+        WORLD=$("${GZ_RUN[@]}" python "$FAX/world.py" "$angle" "${@:2}" | tail -n 1)
+        export RAMP_DIR="$(dirname -- "$WORLD")"
+        case "$mode" in
+            server) exec "${GZ[@]}" sim -s -r -v 4 "$WORLD" ;;
+            intel) unset QT_XCB_GL_INTEGRATION; launch_gui intel ;;
+            software) launch_gui software ;;
+            *) launch_gui ;;
+        esac
+        ;;
+    fax-build)
+        # STEP -> SDF/URDF/mesh (cadquery gerekir: pip install cadquery trimesh numpy)
+        exec python "$WS/15_fax_tasarim/build_fax.py" "${@:2}"
+        ;;
+    fax-trial)
+        select_gz
+        export PYTHONPATH="$WS/15_fax_tasarim:$WS/13_autonomous_climb${PYTHONPATH:+:$PYTHONPATH}"
+        exec "${GZ_RUN[@]}" python "$WS/15_fax_tasarim/trial.py" "${@:2}"
+        ;;
+    fax-test)
+        exec pixi run python "$WS/15_fax_tasarim/test_fax.py"
+        ;;
     ramp-bridge)
         select_bridge
         exec "${BRIDGE_RUN[@]}" ros2 run ros_gz_bridge parameter_bridge \
@@ -347,5 +383,5 @@ case "${1:-}" in
         select_gz
         exec "${GZ[@]}" topic -t /vacuum_sim/cmd_vel -m gz.msgs.Twist -p 'linear: {x: 0}, angular: {z: 0}'
         ;;
-    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|ramp30|ramp60|ramp90|ramp-bridge|ramp-joy|ramp-teleop|ramp-deps|ramp-trial|ramp-matrix|ramp-test|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
+    *) echo "Kullanim: rgz deps|install|launch|x11|intel|software|server|cad|cad-software|cad-server|cad-deps|cad-motion|climb [--rtf N]|climb-intel [--rtf N]|climb-software|climb-server|climb-deps|climb-bridge|climb-auto [--cycles N] [--speed V] [--fault front|rear]|climb-fault front|rear|both|climb-check|ramp30|ramp60|ramp90|ramp-bridge|ramp-joy|ramp-teleop|ramp-deps|ramp-trial|ramp-matrix|ramp-test|fax30|fax60|fax90|fax-build|fax-trial|fax-test|vacuum CHAMBER PA|bridge|drive V W [s]|stop|camera RAD|odom|joints|topics|native-drive V W|native-stop"; exit 2 ;;
 esac

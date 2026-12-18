@@ -1,0 +1,438 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="vacuum_fax_v1">
+  <link name="base_link">
+    <inertial>
+      <origin xyz="-0.0775864928 -7.01905963e-17 0.0460100885" rpy="0 0 0" />
+      <mass value="1.67380908" />
+      <inertia ixx="0.0174119901" iyy="0.0573144917" izz="0.0712053751" ixy="-6.02349317e-05" ixz="0.000193168254" iyz="-4.81374817e-08" />
+    </inertial>
+    <visual name="Alt_sasi">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Alt_sasi.stl" />
+      </geometry>
+      <material name="Alt_sasi">
+        <color rgba="0.700 0.720 0.760 1" />
+      </material>
+    </visual>
+    <visual name="Motor_36GP_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Motor_36GP_SAG.stl" />
+      </geometry>
+      <material name="Motor_36GP_SAG">
+        <color rgba="0.200 0.650 0.350 1" />
+      </material>
+    </visual>
+    <visual name="Motor_36GP_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Motor_36GP_SOL.stl" />
+      </geometry>
+      <material name="Motor_36GP_SOL">
+        <color rgba="0.200 0.650 0.350 1" />
+      </material>
+    </visual>
+    <visual name="Motor_braketi_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Motor_braketi_SAG.stl" />
+      </geometry>
+      <material name="Motor_braketi_SAG">
+        <color rgba="0.950 0.800 0.300 1" />
+      </material>
+    </visual>
+    <visual name="Motor_braketi_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Motor_braketi_SOL.stl" />
+      </geometry>
+      <material name="Motor_braketi_SOL">
+        <color rgba="0.950 0.800 0.300 1" />
+      </material>
+    </visual>
+    <visual name="Kasnak_18T_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Kasnak_18T_SAG.stl" />
+      </geometry>
+      <material name="Kasnak_18T_SAG">
+        <color rgba="0.650 0.400 0.850 1" />
+      </material>
+    </visual>
+    <visual name="Kayis_GT2_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Kayis_GT2_SAG.stl" />
+      </geometry>
+      <material name="Kayis_GT2_SAG">
+        <color rgba="0.050 0.050 0.050 1" />
+      </material>
+    </visual>
+    <visual name="Kasnak_18T_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Kasnak_18T_SOL.stl" />
+      </geometry>
+      <material name="Kasnak_18T_SOL">
+        <color rgba="0.650 0.400 0.850 1" />
+      </material>
+    </visual>
+    <visual name="Kayis_GT2_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Kayis_GT2_SOL.stl" />
+      </geometry>
+      <material name="Kayis_GT2_SOL">
+        <color rgba="0.050 0.050 0.050 1" />
+      </material>
+    </visual>
+    <visual name="Ust_kapak">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Ust_kapak.stl" />
+      </geometry>
+      <material name="Ust_kapak">
+        <color rgba="0.600 0.800 0.950 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.0285" rpy="0 0 0" />
+      <geometry>
+        <box size="0.52 0.284 0.117" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="vacuum_front">
+    <inertial>
+      <origin xyz="-0.00570480028 -0.00463027939 0.0545468577" rpy="0 0 0" />
+      <mass value="0.562860859" />
+      <inertia ixx="0.00297342271" iyy="0.00285848202" izz="0.00489840425" ixy="-3.00401807e-06" ixz="0.000111879488" iyz="0.000101253347" />
+    </inertial>
+    <visual name="Oda_B">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Oda_B.stl" />
+      </geometry>
+      <material name="Oda_B">
+        <color rgba="0.250 0.550 0.850 1" />
+      </material>
+    </visual>
+    <visual name="Oda_conta_B">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Oda_conta_B.stl" />
+      </geometry>
+      <material name="Oda_conta_B">
+        <color rgba="0.100 0.100 0.100 1" />
+      </material>
+    </visual>
+    <visual name="Fan_B">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Fan_B.stl" />
+      </geometry>
+      <material name="Fan_B">
+        <color rgba="0.950 0.600 0.150 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.029" rpy="0 0 0" />
+      <geometry>
+        <box size="0.22 0.22 0.058" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="vacuum_rear">
+    <inertial>
+      <origin xyz="0.00570480028 0.00463027939 0.0545468577" rpy="0 0 0" />
+      <mass value="0.562860859" />
+      <inertia ixx="0.00297342271" iyy="0.00285848202" izz="0.00489840425" ixy="-3.00401807e-06" ixz="-0.000111879488" iyz="-0.000101253347" />
+    </inertial>
+    <visual name="Oda_A">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Oda_A.stl" />
+      </geometry>
+      <material name="Oda_A">
+        <color rgba="0.250 0.550 0.850 1" />
+      </material>
+    </visual>
+    <visual name="Oda_conta_A">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Oda_conta_A.stl" />
+      </geometry>
+      <material name="Oda_conta_A">
+        <color rgba="0.100 0.100 0.100 1" />
+      </material>
+    </visual>
+    <visual name="Fan_A">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Fan_A.stl" />
+      </geometry>
+      <material name="Fan_A">
+        <color rgba="0.950 0.600 0.150 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.029" rpy="0 0 0" />
+      <geometry>
+        <box size="0.22 0.22 0.058" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="camera_link">
+    <inertial>
+      <origin xyz="0.0063745389 6.26018032e-05 0.0720482966" rpy="0 0 0" />
+      <mass value="0.0646973747" />
+      <inertia ixx="0.000101952754" iyy="9.77621406e-05" izz="1.43768543e-05" ixy="1.46427756e-09" ixz="-1.04407536e-05" iyz="-1.01163646e-07" />
+    </inertial>
+    <visual name="Kamera_kulesi">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Kamera_kulesi.stl" />
+      </geometry>
+      <material name="Kamera_kulesi">
+        <color rgba="0.950 0.950 0.950 1" />
+      </material>
+    </visual>
+    <visual name="Kamera_modulu">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Kamera_modulu.stl" />
+      </geometry>
+      <material name="Kamera_modulu">
+        <color rgba="0.150 0.600 0.600 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-1.38777878e-17 0 0.0076875" rpy="0 0 0" />
+      <geometry>
+        <box size="0.04 0.04 0.015375" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-1.38777878e-17 0 0.0230625" rpy="0 0 0" />
+      <geometry>
+        <box size="0.015998271 0.0159711141 0.015375" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-1.38777878e-17 0 0.0384375" rpy="0 0 0" />
+      <geometry>
+        <box size="0.015998271 0.0159711141 0.015375" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="-1.38777878e-17 0 0.0538125" rpy="0 0 0" />
+      <geometry>
+        <box size="0.015998271 0.0159711141 0.015375" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.00700043225 0 0.0691875" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0299991355 0.048 0.015375" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.01025 0 0.0845625" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0235 0.0528 0.015375" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.01025 0 0.0999375" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0235 0.038 0.015375" />
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.01025 0 0.1153125" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0235 0.038 0.015375" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_track">
+    <inertial>
+      <origin xyz="-1.0693486e-14 0 6.15826834e-17" rpy="0 0 0" />
+      <mass value="0.265358713" />
+      <inertia ixx="0.000358942852" iyy="0.00694630614" izz="0.0066705209" ixy="-3.13337068e-20" ixz="-3.48159703e-19" iyz="-1.04116755e-19" />
+    </inertial>
+    <visual name="Palet_bandi_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Palet_bandi_SAG.stl" />
+      </geometry>
+      <material name="Palet_bandi_SAG">
+        <color rgba="0.120 0.120 0.120 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="right_track">
+    <inertial>
+      <origin xyz="-1.06794321e-14 0 6.80878964e-17" rpy="0 0 0" />
+      <mass value="0.265358713" />
+      <inertia ixx="0.000358942852" iyy="0.00694630614" izz="0.0066705209" ixy="1.54138055e-20" ixz="-3.24712998e-19" iyz="-1.20168807e-19" />
+    </inertial>
+    <visual name="Palet_bandi_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Palet_bandi_SOL.stl" />
+      </geometry>
+      <material name="Palet_bandi_SOL">
+        <color rgba="0.120 0.120 0.120 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="left_front_wheel">
+    <inertial>
+      <origin xyz="-2.42658147e-05 -0.00155081723 1.53699475e-06" rpy="0 0 0" />
+      <mass value="0.0783663664" />
+      <inertia ixx="3.5322991e-05" iyy="4.15429359e-05" izz="3.52866548e-05" ixy="2.9495813e-09" ixz="2.6016194e-09" iyz="-1.86840984e-10" />
+    </inertial>
+    <visual name="Tambur_serbest_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Tambur_serbest_SAG.stl" />
+      </geometry>
+      <material name="Tambur_serbest_SAG">
+        <color rgba="0.800 0.300 0.300 1" />
+      </material>
+    </visual>
+    <visual name="Mil_arka_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Mil_arka_SAG.stl" />
+      </geometry>
+      <material name="Mil_arka_SAG">
+        <color rgba="0.850 0.850 0.200 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="left_rear_wheel">
+    <inertial>
+      <origin xyz="-3.11294128e-05 -0.0117216676 2.001455e-06" rpy="0 0 0" />
+      <mass value="0.0924868815" />
+      <inertia ixx="6.45078159e-05" iyy="3.73794263e-05" izz="6.44593267e-05" ixy="2.75042248e-09" ixz="3.48450612e-09" iyz="1.54563025e-08" />
+    </inertial>
+    <visual name="Tambur_tahrik_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Tambur_tahrik_SAG.stl" />
+      </geometry>
+      <material name="Tambur_tahrik_SAG">
+        <color rgba="0.800 0.300 0.300 1" />
+      </material>
+    </visual>
+    <visual name="Mil_tahrik_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Mil_tahrik_SAG.stl" />
+      </geometry>
+      <material name="Mil_tahrik_SAG">
+        <color rgba="0.850 0.850 0.200 1" />
+      </material>
+    </visual>
+    <visual name="Kasnak_36T_SAG">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Kasnak_36T_SAG.stl" />
+      </geometry>
+      <material name="Kasnak_36T_SAG">
+        <color rgba="0.650 0.400 0.850 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="right_front_wheel">
+    <inertial>
+      <origin xyz="-2.42658147e-05 0.00155081652 1.53699475e-06" rpy="0 0 0" />
+      <mass value="0.0783663664" />
+      <inertia ixx="3.53229912e-05" iyy="4.15429359e-05" izz="3.5286655e-05" ixy="-2.94855902e-09" ixz="2.6016194e-09" iyz="1.8674675e-10" />
+    </inertial>
+    <visual name="Tambur_serbest_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Tambur_serbest_SOL.stl" />
+      </geometry>
+      <material name="Tambur_serbest_SOL">
+        <color rgba="0.800 0.300 0.300 1" />
+      </material>
+    </visual>
+    <visual name="Mil_arka_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Mil_arka_SOL.stl" />
+      </geometry>
+      <material name="Mil_arka_SOL">
+        <color rgba="0.850 0.850 0.200 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="right_rear_wheel">
+    <inertial>
+      <origin xyz="-3.11294128e-05 0.011721667 -4.63468364e-06" rpy="0 0 0" />
+      <mass value="0.0924868815" />
+      <inertia ixx="6.45078156e-05" iyy="3.73794247e-05" izz="6.4459328e-05" ixy="-2.74940612e-09" ixz="3.50094334e-09" iyz="1.26016184e-08" />
+    </inertial>
+    <visual name="Tambur_tahrik_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Tambur_tahrik_SOL.stl" />
+      </geometry>
+      <material name="Tambur_tahrik_SOL">
+        <color rgba="0.800 0.300 0.300 1" />
+      </material>
+    </visual>
+    <visual name="Mil_tahrik_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Mil_tahrik_SOL.stl" />
+      </geometry>
+      <material name="Mil_tahrik_SOL">
+        <color rgba="0.850 0.850 0.200 1" />
+      </material>
+    </visual>
+    <visual name="Kasnak_36T_SOL">
+      <geometry>
+        <mesh filename="package://vacuum_fax_description/meshes/Kasnak_36T_SOL.stl" />
+      </geometry>
+      <material name="Kasnak_36T_SOL">
+        <color rgba="0.650 0.400 0.850 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="vacuum_front_joint" type="fixed">
+    <parent link="base_link" />
+    <child link="vacuum_front" />
+    <origin xyz="0.115 0 -0.037" rpy="0 0 0" />
+  </joint>
+  <joint name="vacuum_rear_joint" type="fixed">
+    <parent link="base_link" />
+    <child link="vacuum_rear" />
+    <origin xyz="-0.115 0 -0.037" rpy="0 0 0" />
+  </joint>
+  <joint name="camera_link_joint" type="fixed">
+    <parent link="base_link" />
+    <child link="camera_link" />
+    <origin xyz="0.236 0 0.025" rpy="0 0 0" />
+  </joint>
+  <joint name="left_track_joint" type="fixed">
+    <parent link="base_link" />
+    <child link="left_track" />
+    <origin xyz="0 0.1645 0" rpy="0 0 0" />
+  </joint>
+  <joint name="right_track_joint" type="fixed">
+    <parent link="base_link" />
+    <child link="right_track" />
+    <origin xyz="0 -0.1645 0" rpy="0 0 0" />
+  </joint>
+  <joint name="left_front_wheel_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="left_front_wheel" />
+    <origin xyz="0.22 0.1645 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit effort="10" velocity="30" />
+    <dynamics damping="0.01" />
+    <mimic joint="left_rear_wheel_joint" multiplier="1" offset="0" />
+  </joint>
+  <joint name="left_rear_wheel_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="left_rear_wheel" />
+    <origin xyz="-0.22 0.1645 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit effort="10" velocity="30" />
+    <dynamics damping="0.01" />
+  </joint>
+  <joint name="right_front_wheel_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="right_front_wheel" />
+    <origin xyz="0.22 -0.1645 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit effort="10" velocity="30" />
+    <dynamics damping="0.01" />
+    <mimic joint="right_rear_wheel_joint" multiplier="1" offset="0" />
+  </joint>
+  <joint name="right_rear_wheel_joint" type="continuous">
+    <parent link="base_link" />
+    <child link="right_rear_wheel" />
+    <origin xyz="-0.22 -0.1645 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit effort="10" velocity="30" />
+    <dynamics damping="0.01" />
+  </joint>
+</robot>

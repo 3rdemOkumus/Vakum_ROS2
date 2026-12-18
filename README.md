@@ -30,6 +30,21 @@ aşamadır.
 [Deneyin teknik açıklaması, çalıştırma ve kapanış değerlendirmesi](13_autonomous_climb/README.md)
 
 
+## V0.18 — Yeni FAX tasarımının Gazebo'ya aktarılması (18 Aralık 2026)
+
+Fanlı, GT2 redüktörlü yeni montaj (`Montaj_duz.step`) simülasyon koduna **dokunmadan**
+modele çevrildi: STEP'ten mesh, SDF ve URDF üretiliyor (`15_fax_tasarim/build_fax.py`),
+bağlantı/eklem adları eski modelle aynı. Aynı F310 sürüşü ve 30/60/90° dünyaları kullanılıyor
+(`rgz fax30|fax60|fax90`).
+
+İlk sonuç: CAD'deki haliyle **30° bile aşılamıyor**, çünkü şasi burnu yerden yalnızca 9 mm
+yüksekte ve tamburun önüyle aynı hizada; rampaya paletten önce şasi değiyor. Şasi burnu
+yükseltilirse (teşhis amaçlı) eski tasarımla aynı tablo çıkıyor. Ayrıntı, varsayımlar ve
+CAD'de bulduğum çakışmalar:
+
+[FAX deney notu](15_fax_tasarim/README.md)
+
+
 ## V0.17 — Keskin geçiş deneyi ve F310 ile elle sürüş (17 Aralık 2026)
 
 V0.16 parkurunda her eğim değişimi 4 m yarıçaplı kavise yayılıyordu. Bu sürümde

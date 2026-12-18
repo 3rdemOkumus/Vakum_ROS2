@@ -1,0 +1,173 @@
+{
+ "toplam_kutle_kg": 3.737,
+ "baglanti_kutlesi": {
+  "base_link": 1.6738,
+  "vacuum_rear": 0.5629,
+  "vacuum_front": 0.5629,
+  "left_rear_wheel": 0.0925,
+  "left_front_wheel": 0.0784,
+  "right_rear_wheel": 0.0925,
+  "right_front_wheel": 0.0784,
+  "left_track": 0.2654,
+  "right_track": 0.2654,
+  "camera_link": 0.0647
+ },
+ "parcalar": [
+  {
+   "parca": "Alt_sasi",
+   "baglanti": "base_link",
+   "kutle_kg": 0.4503
+  },
+  {
+   "parca": "Motor_36GP_SAG",
+   "baglanti": "base_link",
+   "kutle_kg": 0.25
+  },
+  {
+   "parca": "Motor_36GP_SOL",
+   "baglanti": "base_link",
+   "kutle_kg": 0.25
+  },
+  {
+   "parca": "Motor_braketi_SAG",
+   "baglanti": "base_link",
+   "kutle_kg": 0.0093
+  },
+  {
+   "parca": "Motor_braketi_SOL",
+   "baglanti": "base_link",
+   "kutle_kg": 0.0093
+  },
+  {
+   "parca": "Kasnak_18T_SAG",
+   "baglanti": "base_link",
+   "kutle_kg": 0.0038
+  },
+  {
+   "parca": "Kayis_GT2_SAG",
+   "baglanti": "base_link",
+   "kutle_kg": 0.0014
+  },
+  {
+   "parca": "Kasnak_18T_SOL",
+   "baglanti": "base_link",
+   "kutle_kg": 0.0038
+  },
+  {
+   "parca": "Kayis_GT2_SOL",
+   "baglanti": "base_link",
+   "kutle_kg": 0.0014
+  },
+  {
+   "parca": "Ust_kapak",
+   "baglanti": "base_link",
+   "kutle_kg": 0.6946
+  },
+  {
+   "parca": "Oda_A",
+   "baglanti": "vacuum_rear",
+   "kutle_kg": 0.3334
+  },
+  {
+   "parca": "Oda_conta_A",
+   "baglanti": "vacuum_rear",
+   "kutle_kg": 0.0294
+  },
+  {
+   "parca": "Fan_A",
+   "baglanti": "vacuum_rear",
+   "kutle_kg": 0.2
+  },
+  {
+   "parca": "Oda_B",
+   "baglanti": "vacuum_front",
+   "kutle_kg": 0.3334
+  },
+  {
+   "parca": "Oda_conta_B",
+   "baglanti": "vacuum_front",
+   "kutle_kg": 0.0294
+  },
+  {
+   "parca": "Fan_B",
+   "baglanti": "vacuum_front",
+   "kutle_kg": 0.2
+  },
+  {
+   "parca": "Tambur_tahrik_SAG",
+   "baglanti": "left_rear_wheel",
+   "kutle_kg": 0.0518
+  },
+  {
+   "parca": "Mil_tahrik_SAG",
+   "baglanti": "left_rear_wheel",
+   "kutle_kg": 0.0293
+  },
+  {
+   "parca": "Kasnak_36T_SAG",
+   "baglanti": "left_rear_wheel",
+   "kutle_kg": 0.0114
+  },
+  {
+   "parca": "Tambur_serbest_SAG",
+   "baglanti": "left_front_wheel",
+   "kutle_kg": 0.0563
+  },
+  {
+   "parca": "Mil_arka_SAG",
+   "baglanti": "left_front_wheel",
+   "kutle_kg": 0.0221
+  },
+  {
+   "parca": "Tambur_tahrik_SOL",
+   "baglanti": "right_rear_wheel",
+   "kutle_kg": 0.0518
+  },
+  {
+   "parca": "Mil_tahrik_SOL",
+   "baglanti": "right_rear_wheel",
+   "kutle_kg": 0.0293
+  },
+  {
+   "parca": "Kasnak_36T_SOL",
+   "baglanti": "right_rear_wheel",
+   "kutle_kg": 0.0114
+  },
+  {
+   "parca": "Tambur_serbest_SOL",
+   "baglanti": "right_front_wheel",
+   "kutle_kg": 0.0563
+  },
+  {
+   "parca": "Mil_arka_SOL",
+   "baglanti": "right_front_wheel",
+   "kutle_kg": 0.0221
+  },
+  {
+   "parca": "Palet_bandi_SAG",
+   "baglanti": "left_track",
+   "kutle_kg": 0.2654
+  },
+  {
+   "parca": "Palet_bandi_SOL",
+   "baglanti": "right_track",
+   "kutle_kg": 0.2654
+  },
+  {
+   "parca": "Kamera_kulesi",
+   "baglanti": "camera_link",
+   "kutle_kg": 0.0197
+  },
+  {
+   "parca": "Kamera_modulu",
+   "baglanti": "camera_link",
+   "kutle_kg": 0.045
+  }
+ ],
+ "conta_kesit_alani_m2": 0.042512000206788234,
+ "tambur_yaricapi_m": 0.035,
+ "yuvarlanma_yaricapi_m": 0.039,
+ "hatve_yaricapi_m": 0.037,
+ "conta_yuksekligi_yerden_m": 0.002,
+ "varsayimlar": "Kütleler ölçülmedi: baskı parçaları 1000 kg/m3 etkin yoğunluk, motor/fan/kamera sabit kütle (tasarim.py)"
+}
